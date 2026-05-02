@@ -8,7 +8,16 @@ import {
   MarketplaceListing
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Store, Plus, Pencil, Trash2, Tag, FileText } from "lucide-react";
+import { Store, Plus, Pencil, Trash2, Tag, FileText, TrendingUp } from "lucide-react";
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip as RechartsTooltip,
+  CartesianGrid,
+} from "recharts";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -142,6 +151,66 @@ export default function Marketplace() {
           Create Listing
         </Button>
       </div>
+
+      {isLoading ? null : listings && listings.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <TrendingUp className="h-5 w-5 text-primary" />
+              Earnings History
+            </CardTitle>
+            <CardDescription>
+              Lifetime revenue per listing — total{" "}
+              <span className="font-semibold text-foreground">
+                ${(listings.reduce((s, l) => s + l.revenueCents, 0) / 100).toFixed(2)}
+              </span>{" "}
+              across {listings.reduce((s, l) => s + l.dataSoldCount, 0).toLocaleString()} sales.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="h-64 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={listings.map((l) => ({
+                    name:
+                      l.category.length > 22
+                        ? l.category.slice(0, 22) + "…"
+                        : l.category,
+                    revenue: Number((l.revenueCents / 100).toFixed(2)),
+                    sales: l.dataSoldCount,
+                  }))}
+                  margin={{ top: 8, right: 16, left: 0, bottom: 24 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+                  <XAxis
+                    dataKey="name"
+                    tick={{ fontSize: 11 }}
+                    interval={0}
+                    angle={-15}
+                    textAnchor="end"
+                    height={60}
+                  />
+                  <YAxis
+                    tick={{ fontSize: 11 }}
+                    tickFormatter={(v) => `$${v}`}
+                  />
+                  <RechartsTooltip
+                    cursor={{ fill: "hsl(var(--muted))", opacity: 0.4 }}
+                    formatter={(v: number, key) =>
+                      key === "revenue" ? [`$${v.toFixed(2)}`, "Revenue"] : [v, "Sales"]
+                    }
+                  />
+                  <Bar
+                    dataKey="revenue"
+                    fill="hsl(var(--primary))"
+                    radius={[4, 4, 0, 0]}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
 
       {isLoading ? (
         <div className="space-y-4">

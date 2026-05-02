@@ -214,6 +214,10 @@ export interface MarketplaceListing {
   terms: string;
   priceCents: number;
   active: boolean;
+  /** Lifetime count of data records sold under this listing */
+  dataSoldCount: number;
+  /** Lifetime revenue in cents accrued from this listing */
+  revenueCents: number;
   createdAt: string;
 }
 

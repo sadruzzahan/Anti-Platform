@@ -5,8 +5,11 @@ import {
   useCreateAttentionRule,
   useUpdateAttentionRule,
   useDeleteAttentionRule,
-  AttentionRule
+  AttentionRule,
+  AttentionRuleAction,
 } from "@workspace/api-client-react";
+
+type RuleAction = AttentionRuleAction;
 import { useQueryClient } from "@tanstack/react-query";
 import { Eye, Plus, Pencil, Trash2, Shield, DollarSign, Ban } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -40,10 +43,16 @@ export default function Attention() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingRule, setEditingRule] = useState<AttentionRule | null>(null);
   
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<{
+    name: string;
+    context: string;
+    action: RuleAction;
+    priceCents: number;
+    active: boolean;
+  }>({
     name: "",
     context: "",
-    action: "charge" as "block" | "charge" | "allow",
+    action: AttentionRuleAction.charge,
     priceCents: 100,
     active: true
   });
@@ -54,7 +63,7 @@ export default function Attention() {
       setFormData({
         name: rule.name,
         context: rule.context,
-        action: rule.action as any,
+        action: rule.action,
         priceCents: rule.priceCents,
         active: rule.active
       });
@@ -63,7 +72,7 @@ export default function Attention() {
       setFormData({
         name: "",
         context: "",
-        action: "charge",
+        action: AttentionRuleAction.charge,
         priceCents: 100,
         active: true
       });
@@ -250,15 +259,17 @@ export default function Attention() {
               <Label>Action</Label>
               <Select 
                 value={formData.action} 
-                onValueChange={(v: any) => setFormData({ ...formData, action: v })}
+                onValueChange={(v) =>
+                  setFormData({ ...formData, action: v as RuleAction })
+                }
               >
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="charge">Charge Money</SelectItem>
-                  <SelectItem value="block">Block Completely</SelectItem>
-                  <SelectItem value="allow">Allow Freely</SelectItem>
+                  <SelectItem value={AttentionRuleAction.charge}>Charge Money</SelectItem>
+                  <SelectItem value={AttentionRuleAction.block}>Block Completely</SelectItem>
+                  <SelectItem value={AttentionRuleAction.allow}>Allow Freely</SelectItem>
                 </SelectContent>
               </Select>
             </div>

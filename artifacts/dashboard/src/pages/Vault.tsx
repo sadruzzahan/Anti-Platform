@@ -8,7 +8,7 @@ import {
   VaultConnection
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Database, Plus, Trash2, PauseCircle, PlayCircle, Link as LinkIcon } from "lucide-react";
+import { Database, Plus, Trash2, PauseCircle, PlayCircle, Link as LinkIcon, Layers } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -26,6 +26,22 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { format } from "date-fns";
+
+const PLATFORM_DATA_CATEGORIES: Record<string, string[]> = {
+  twitter: ["Posts", "Followers", "DMs", "Likes", "Bookmarks"],
+  instagram: ["Photos", "Stories", "Followers", "DMs", "Saved"],
+  linkedin: ["Profile", "Connections", "Posts", "Messages", "Endorsements"],
+  google: ["Search history", "Location", "YouTube watch", "Gmail metadata", "Calendar"],
+  amazon: ["Orders", "Reviews", "Wishlist", "Browsing", "Returns"],
+  spotify: ["Listening", "Playlists", "Saved tracks", "Top artists", "Podcasts"],
+};
+
+const dataCategoriesFor = (platform: string): string[] =>
+  PLATFORM_DATA_CATEGORIES[platform.toLowerCase()] ?? [
+    "Profile",
+    "Activity",
+    "Content",
+  ];
 
 export default function Vault() {
   const queryClient = useQueryClient();
@@ -142,12 +158,24 @@ export default function Vault() {
                   </Badge>
                 </div>
               </CardHeader>
-              <CardContent className="flex-1">
+              <CardContent className="flex-1 space-y-4">
                 <div className="bg-muted/50 rounded-md p-4">
                   <div className="text-3xl font-bold">{conn.dataPointsCount.toLocaleString()}</div>
                   <div className="text-sm text-muted-foreground font-medium">data points secured</div>
                 </div>
-                <p className="text-xs text-muted-foreground mt-4">
+                <div>
+                  <div className="flex items-center gap-1.5 text-xs uppercase tracking-wider font-bold text-muted-foreground mb-2">
+                    <Layers className="h-3.5 w-3.5" /> Data Categories
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {dataCategoriesFor(conn.platform).map((cat) => (
+                      <Badge key={cat} variant="outline" className="font-normal">
+                        {cat}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+                <p className="text-xs text-muted-foreground">
                   Connected on {format(new Date(conn.connectedAt), 'MMM dd, yyyy')}
                 </p>
               </CardContent>

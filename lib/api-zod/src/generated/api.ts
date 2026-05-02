@@ -313,6 +313,12 @@ export const ListMarketplaceListingsResponseItem = zod.object({
   terms: zod.string().describe("Plain-language terms"),
   priceCents: zod.number(),
   active: zod.boolean(),
+  dataSoldCount: zod
+    .number()
+    .describe("Lifetime count of data records sold under this listing"),
+  revenueCents: zod
+    .number()
+    .describe("Lifetime revenue in cents accrued from this listing"),
   createdAt: zod.coerce.date(),
 });
 export const ListMarketplaceListingsResponse = zod.array(
@@ -344,6 +350,12 @@ export const GetMarketplaceListingResponse = zod.object({
   terms: zod.string().describe("Plain-language terms"),
   priceCents: zod.number(),
   active: zod.boolean(),
+  dataSoldCount: zod
+    .number()
+    .describe("Lifetime count of data records sold under this listing"),
+  revenueCents: zod
+    .number()
+    .describe("Lifetime revenue in cents accrued from this listing"),
   createdAt: zod.coerce.date(),
 });
 
@@ -381,6 +393,12 @@ export const UpdateMarketplaceListingResponse = zod.object({
   terms: zod.string().describe("Plain-language terms"),
   priceCents: zod.number(),
   active: zod.boolean(),
+  dataSoldCount: zod
+    .number()
+    .describe("Lifetime count of data records sold under this listing"),
+  revenueCents: zod
+    .number()
+    .describe("Lifetime revenue in cents accrued from this listing"),
   createdAt: zod.coerce.date(),
 });
 

@@ -5,7 +5,8 @@ import {
   useCreateAgentPreferences,
   useUpdateAgentPreferences,
   useDeleteAgentPreferences,
-  AgentPreferencesTone
+  AgentPreferencesTone,
+  ApiError,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Bot, Plus, X, RotateCcw, Save } from "lucide-react";
@@ -40,7 +41,8 @@ export default function Agent() {
   const [newValue, setNewValue] = useState("");
   const [newFilter, setNewFilter] = useState("");
 
-  const isNotInitialized = isError && (error as any)?.response?.status === 404;
+  const isNotInitialized =
+    isError && error instanceof ApiError && error.status === 404;
 
   useEffect(() => {
     if (preferences) {
@@ -145,7 +147,10 @@ export default function Agent() {
             <CardDescription>How should your AI communicate with platforms and advertisers?</CardDescription>
           </CardHeader>
           <CardContent>
-            <Select value={tone} onValueChange={(val: any) => setTone(val)}>
+            <Select
+              value={tone}
+              onValueChange={(val) => setTone(val as AgentPreferencesTone)}
+            >
               <SelectTrigger className="w-[200px]">
                 <SelectValue placeholder="Select tone" />
               </SelectTrigger>

@@ -473,8 +473,10 @@ components:
         terms: { type: string, description: "Plain-language terms" }
         priceCents: { type: integer }
         active: { type: boolean }
+        dataSoldCount: { type: integer, description: "Lifetime count of data records sold under this listing" }
+        revenueCents: { type: integer, description: "Lifetime revenue in cents accrued from this listing" }
         createdAt: { type: string, format: date-time }
-      required: [id, category, terms, priceCents, active, createdAt]
+      required: [id, category, terms, priceCents, active, dataSoldCount, revenueCents, createdAt]
     MarketplaceListingCreate:
       type: object
       properties:
