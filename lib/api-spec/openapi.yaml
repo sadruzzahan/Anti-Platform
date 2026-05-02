@@ -131,6 +131,12 @@ paths:
   /vault/connections/{id}:
     parameters:
       - $ref: "#/components/parameters/IdPath"
+    get:
+      operationId: getVaultConnection
+      tags: [vault]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/VaultConnection" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
     patch:
       operationId: updateVaultConnection
       tags: [vault]
@@ -192,6 +198,12 @@ paths:
   /attention/rules/{id}:
     parameters:
       - $ref: "#/components/parameters/IdPath"
+    get:
+      operationId: getAttentionRule
+      tags: [attention]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AttentionRule" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
     patch:
       operationId: updateAttentionRule
       tags: [attention]
@@ -249,6 +261,12 @@ paths:
   /marketplace/listings/{id}:
     parameters:
       - $ref: "#/components/parameters/IdPath"
+    get:
+      operationId: getMarketplaceListing
+      tags: [marketplace]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MarketplaceListing" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
     patch:
       operationId: updateMarketplaceListing
       tags: [marketplace]
@@ -271,6 +289,22 @@ paths:
       tags: [agent]
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AgentPreferences" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      operationId: createAgentPreferences
+      tags: [agent]
+      summary: Initialize the user's agent preferences (409 if already exists)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AgentPreferencesUpdate" } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/AgentPreferences" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409":
+          description: Already exists
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
     put:
       operationId: updateAgentPreferences
       tags: [agent]
@@ -280,6 +314,13 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AgentPreferences" } } } }
         "400": { $ref: "#/components/responses/BadRequest" }
+    delete:
+      operationId: deleteAgentPreferences
+      tags: [agent]
+      summary: Reset / delete the user's agent preferences
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/NotFound" }
 
   /dashboard/summary:
     get:

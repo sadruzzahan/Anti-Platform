@@ -25,6 +25,7 @@ import type {
   AttentionRuleUpdate,
   BadRequestResponse,
   DashboardSummary,
+  ErrorResponse,
   GetAttentionEarningsParams,
   GetVaultActivityParams,
   HealthStatus,
@@ -801,6 +802,86 @@ export const useCreateVaultConnection = <
   return useMutation(getCreateVaultConnectionMutationOptions(options));
 };
 
+export const getGetVaultConnectionUrl = (id: string) => {
+  return `/api/vault/connections/${id}`;
+};
+
+export const getVaultConnection = async (
+  id: string,
+  options?: RequestInit,
+): Promise<VaultConnection> => {
+  return customFetch<VaultConnection>(getGetVaultConnectionUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetVaultConnectionQueryKey = (id: string) => {
+  return [`/api/vault/connections/${id}`] as const;
+};
+
+export const getGetVaultConnectionQueryOptions = <
+  TData = Awaited<ReturnType<typeof getVaultConnection>>,
+  TError = ErrorType<NotFoundResponse>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getVaultConnection>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetVaultConnectionQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getVaultConnection>>
+  > = ({ signal }) => getVaultConnection(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getVaultConnection>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetVaultConnectionQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getVaultConnection>>
+>;
+export type GetVaultConnectionQueryError = ErrorType<NotFoundResponse>;
+
+export function useGetVaultConnection<
+  TData = Awaited<ReturnType<typeof getVaultConnection>>,
+  TError = ErrorType<NotFoundResponse>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getVaultConnection>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetVaultConnectionQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
 export const getUpdateVaultConnectionUrl = (id: string) => {
   return `/api/vault/connections/${id}`;
 };
@@ -1204,6 +1285,86 @@ export const useCreateAttentionRule = <
 > => {
   return useMutation(getCreateAttentionRuleMutationOptions(options));
 };
+
+export const getGetAttentionRuleUrl = (id: string) => {
+  return `/api/attention/rules/${id}`;
+};
+
+export const getAttentionRule = async (
+  id: string,
+  options?: RequestInit,
+): Promise<AttentionRule> => {
+  return customFetch<AttentionRule>(getGetAttentionRuleUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetAttentionRuleQueryKey = (id: string) => {
+  return [`/api/attention/rules/${id}`] as const;
+};
+
+export const getGetAttentionRuleQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAttentionRule>>,
+  TError = ErrorType<NotFoundResponse>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getAttentionRule>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetAttentionRuleQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getAttentionRule>>
+  > = ({ signal }) => getAttentionRule(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAttentionRule>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetAttentionRuleQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAttentionRule>>
+>;
+export type GetAttentionRuleQueryError = ErrorType<NotFoundResponse>;
+
+export function useGetAttentionRule<
+  TData = Awaited<ReturnType<typeof getAttentionRule>>,
+  TError = ErrorType<NotFoundResponse>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getAttentionRule>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetAttentionRuleQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
 
 export const getUpdateAttentionRuleUrl = (id: string) => {
   return `/api/attention/rules/${id}`;
@@ -1618,6 +1779,87 @@ export const useCreateMarketplaceListing = <
   return useMutation(getCreateMarketplaceListingMutationOptions(options));
 };
 
+export const getGetMarketplaceListingUrl = (id: string) => {
+  return `/api/marketplace/listings/${id}`;
+};
+
+export const getMarketplaceListing = async (
+  id: string,
+  options?: RequestInit,
+): Promise<MarketplaceListing> => {
+  return customFetch<MarketplaceListing>(getGetMarketplaceListingUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetMarketplaceListingQueryKey = (id: string) => {
+  return [`/api/marketplace/listings/${id}`] as const;
+};
+
+export const getGetMarketplaceListingQueryOptions = <
+  TData = Awaited<ReturnType<typeof getMarketplaceListing>>,
+  TError = ErrorType<NotFoundResponse>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getMarketplaceListing>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetMarketplaceListingQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getMarketplaceListing>>
+  > = ({ signal }) => getMarketplaceListing(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getMarketplaceListing>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetMarketplaceListingQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getMarketplaceListing>>
+>;
+export type GetMarketplaceListingQueryError = ErrorType<NotFoundResponse>;
+
+export function useGetMarketplaceListing<
+  TData = Awaited<ReturnType<typeof getMarketplaceListing>>,
+  TError = ErrorType<NotFoundResponse>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getMarketplaceListing>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetMarketplaceListingQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
 export const getUpdateMarketplaceListingUrl = (id: string) => {
   return `/api/marketplace/listings/${id}`;
 };
@@ -1797,7 +2039,7 @@ export const getGetAgentPreferencesQueryKey = () => {
 
 export const getGetAgentPreferencesQueryOptions = <
   TData = Awaited<ReturnType<typeof getAgentPreferences>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<NotFoundResponse>,
 >(options?: {
   query?: UseQueryOptions<
     Awaited<ReturnType<typeof getAgentPreferences>>,
@@ -1824,11 +2066,11 @@ export const getGetAgentPreferencesQueryOptions = <
 export type GetAgentPreferencesQueryResult = NonNullable<
   Awaited<ReturnType<typeof getAgentPreferences>>
 >;
-export type GetAgentPreferencesQueryError = ErrorType<unknown>;
+export type GetAgentPreferencesQueryError = ErrorType<NotFoundResponse>;
 
 export function useGetAgentPreferences<
   TData = Awaited<ReturnType<typeof getAgentPreferences>>,
-  TError = ErrorType<unknown>,
+  TError = ErrorType<NotFoundResponse>,
 >(options?: {
   query?: UseQueryOptions<
     Awaited<ReturnType<typeof getAgentPreferences>>,
@@ -1845,6 +2087,95 @@ export function useGetAgentPreferences<
 
   return { ...query, queryKey: queryOptions.queryKey };
 }
+
+/**
+ * @summary Initialize the user's agent preferences (409 if already exists)
+ */
+export const getCreateAgentPreferencesUrl = () => {
+  return `/api/agent/preferences`;
+};
+
+export const createAgentPreferences = async (
+  agentPreferencesUpdate: AgentPreferencesUpdate,
+  options?: RequestInit,
+): Promise<AgentPreferences> => {
+  return customFetch<AgentPreferences>(getCreateAgentPreferencesUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(agentPreferencesUpdate),
+  });
+};
+
+export const getCreateAgentPreferencesMutationOptions = <
+  TError = ErrorType<BadRequestResponse | ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createAgentPreferences>>,
+    TError,
+    { data: BodyType<AgentPreferencesUpdate> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof createAgentPreferences>>,
+  TError,
+  { data: BodyType<AgentPreferencesUpdate> },
+  TContext
+> => {
+  const mutationKey = ["createAgentPreferences"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof createAgentPreferences>>,
+    { data: BodyType<AgentPreferencesUpdate> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return createAgentPreferences(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type CreateAgentPreferencesMutationResult = NonNullable<
+  Awaited<ReturnType<typeof createAgentPreferences>>
+>;
+export type CreateAgentPreferencesMutationBody =
+  BodyType<AgentPreferencesUpdate>;
+export type CreateAgentPreferencesMutationError = ErrorType<
+  BadRequestResponse | ErrorResponse
+>;
+
+/**
+ * @summary Initialize the user's agent preferences (409 if already exists)
+ */
+export const useCreateAgentPreferences = <
+  TError = ErrorType<BadRequestResponse | ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof createAgentPreferences>>,
+    TError,
+    { data: BodyType<AgentPreferencesUpdate> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof createAgentPreferences>>,
+  TError,
+  { data: BodyType<AgentPreferencesUpdate> },
+  TContext
+> => {
+  return useMutation(getCreateAgentPreferencesMutationOptions(options));
+};
 
 export const getUpdateAgentPreferencesUrl = () => {
   return `/api/agent/preferences`;
@@ -1925,6 +2256,87 @@ export const useUpdateAgentPreferences = <
   TContext
 > => {
   return useMutation(getUpdateAgentPreferencesMutationOptions(options));
+};
+
+/**
+ * @summary Reset / delete the user's agent preferences
+ */
+export const getDeleteAgentPreferencesUrl = () => {
+  return `/api/agent/preferences`;
+};
+
+export const deleteAgentPreferences = async (
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(getDeleteAgentPreferencesUrl(), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteAgentPreferencesMutationOptions = <
+  TError = ErrorType<NotFoundResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteAgentPreferences>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteAgentPreferences>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = ["deleteAgentPreferences"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteAgentPreferences>>,
+    void
+  > = () => {
+    return deleteAgentPreferences(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteAgentPreferencesMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteAgentPreferences>>
+>;
+
+export type DeleteAgentPreferencesMutationError = ErrorType<NotFoundResponse>;
+
+/**
+ * @summary Reset / delete the user's agent preferences
+ */
+export const useDeleteAgentPreferences = <
+  TError = ErrorType<NotFoundResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteAgentPreferences>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteAgentPreferences>>,
+  TError,
+  void,
+  TContext
+> => {
+  return useMutation(getDeleteAgentPreferencesMutationOptions(options));
 };
 
 /**

@@ -22,6 +22,24 @@ router.get("/marketplace/listings", async (_req, res) => {
   return res.json(rows);
 });
 
+router.get("/marketplace/listings/:id", async (req, res) => {
+  const p = idParam.safeParse(req.params);
+  if (!p.success) return notFound(res);
+  const userId = await getDemoUserId();
+  const rows = await db
+    .select()
+    .from(marketplaceListingsTable)
+    .where(
+      and(
+        eq(marketplaceListingsTable.id, p.data.id),
+        eq(marketplaceListingsTable.userId, userId),
+      ),
+    )
+    .limit(1);
+  if (!rows.length) return notFound(res);
+  return res.json(rows[0]);
+});
+
 router.post("/marketplace/listings", async (req, res) => {
   const data = parseOrFail(CreateMarketplaceListingBody, req.body, res);
   if (!data) return;

@@ -27,6 +27,24 @@ router.get("/attention/rules", async (_req, res) => {
   return res.json(rows);
 });
 
+router.get("/attention/rules/:id", async (req, res) => {
+  const p = idParam.safeParse(req.params);
+  if (!p.success) return notFound(res);
+  const userId = await getDemoUserId();
+  const rows = await db
+    .select()
+    .from(attentionRulesTable)
+    .where(
+      and(
+        eq(attentionRulesTable.id, p.data.id),
+        eq(attentionRulesTable.userId, userId),
+      ),
+    )
+    .limit(1);
+  if (!rows.length) return notFound(res);
+  return res.json(rows[0]);
+});
+
 router.post("/attention/rules", async (req, res) => {
   const data = parseOrFail(CreateAttentionRuleBody, req.body, res);
   if (!data) return;

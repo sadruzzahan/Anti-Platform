@@ -27,6 +27,24 @@ router.get("/vault/connections", async (_req, res) => {
   return res.json(rows);
 });
 
+router.get("/vault/connections/:id", async (req, res) => {
+  const p = idParam.safeParse(req.params);
+  if (!p.success) return notFound(res);
+  const userId = await getDemoUserId();
+  const rows = await db
+    .select()
+    .from(vaultConnectionsTable)
+    .where(
+      and(
+        eq(vaultConnectionsTable.id, p.data.id),
+        eq(vaultConnectionsTable.userId, userId),
+      ),
+    )
+    .limit(1);
+  if (!rows.length) return notFound(res);
+  return res.json(rows[0]);
+});
+
 router.post("/vault/connections", async (req, res) => {
   const data = parseOrFail(CreateVaultConnectionBody, req.body, res);
   if (!data) return;

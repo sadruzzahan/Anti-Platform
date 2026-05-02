@@ -121,6 +121,19 @@ export const CreateVaultConnectionBody = zod.object({
     .default(createVaultConnectionBodyStatusDefault),
 });
 
+export const GetVaultConnectionParams = zod.object({
+  id: zod.coerce.string().uuid(),
+});
+
+export const GetVaultConnectionResponse = zod.object({
+  id: zod.string().uuid(),
+  platform: zod.string().describe("e.g. google, twitter, instagram"),
+  accountLabel: zod.string(),
+  status: zod.enum(["connected", "paused", "revoked"]),
+  dataPointsCount: zod.number(),
+  connectedAt: zod.coerce.date(),
+});
+
 export const UpdateVaultConnectionParams = zod.object({
   id: zod.coerce.string().uuid(),
 });
@@ -215,6 +228,22 @@ export const CreateAttentionRuleBody = zod.object({
   active: zod.boolean().default(createAttentionRuleBodyActiveDefault),
 });
 
+export const GetAttentionRuleParams = zod.object({
+  id: zod.coerce.string().uuid(),
+});
+
+export const GetAttentionRuleResponse = zod.object({
+  id: zod.string().uuid(),
+  name: zod.string(),
+  context: zod.string().describe("e.g. work-hours, evenings, weekends"),
+  action: zod.enum(["block", "charge", "allow"]),
+  priceCents: zod
+    .number()
+    .describe("Price required for advertiser to reach you, in cents"),
+  active: zod.boolean(),
+  createdAt: zod.coerce.date(),
+});
+
 export const UpdateAttentionRuleParams = zod.object({
   id: zod.coerce.string().uuid(),
 });
@@ -305,6 +334,19 @@ export const CreateMarketplaceListingBody = zod.object({
   active: zod.boolean().default(createMarketplaceListingBodyActiveDefault),
 });
 
+export const GetMarketplaceListingParams = zod.object({
+  id: zod.coerce.string().uuid(),
+});
+
+export const GetMarketplaceListingResponse = zod.object({
+  id: zod.string().uuid(),
+  category: zod.string().describe("e.g. browsing-history, location, purchases"),
+  terms: zod.string().describe("Plain-language terms"),
+  priceCents: zod.number(),
+  active: zod.boolean(),
+  createdAt: zod.coerce.date(),
+});
+
 export const UpdateMarketplaceListingParams = zod.object({
   id: zod.coerce.string().uuid(),
 });
@@ -353,6 +395,37 @@ export const GetAgentPreferencesResponse = zod.object({
   filters: zod.array(zod.string()),
   tone: zod.enum(["direct", "friendly", "formal", "playful"]),
   updatedAt: zod.coerce.date(),
+});
+
+/**
+ * @summary Initialize the user's agent preferences (409 if already exists)
+ */
+export const createAgentPreferencesBodyGoalsItemMax = 200;
+
+export const createAgentPreferencesBodyGoalsMax = 25;
+
+export const createAgentPreferencesBodyValuesItemMax = 200;
+
+export const createAgentPreferencesBodyValuesMax = 25;
+
+export const createAgentPreferencesBodyFiltersItemMax = 200;
+
+export const createAgentPreferencesBodyFiltersMax = 25;
+
+export const CreateAgentPreferencesBody = zod.object({
+  goals: zod
+    .array(zod.string().max(createAgentPreferencesBodyGoalsItemMax))
+    .max(createAgentPreferencesBodyGoalsMax)
+    .optional(),
+  values: zod
+    .array(zod.string().max(createAgentPreferencesBodyValuesItemMax))
+    .max(createAgentPreferencesBodyValuesMax)
+    .optional(),
+  filters: zod
+    .array(zod.string().max(createAgentPreferencesBodyFiltersItemMax))
+    .max(createAgentPreferencesBodyFiltersMax)
+    .optional(),
+  tone: zod.enum(["direct", "friendly", "formal", "playful"]).optional(),
 });
 
 export const updateAgentPreferencesBodyGoalsItemMax = 200;
