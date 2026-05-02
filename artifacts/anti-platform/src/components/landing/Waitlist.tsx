@@ -2,7 +2,8 @@ import { useState } from "react";
 import { motion } from "framer-motion";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useJoinWaitlist } from "@workspace/api-client-react";
+import { useJoinWaitlist, ApiError } from "@workspace/api-client-react";
+import type { ErrorResponse } from "@workspace/api-client-react";
 import { JoinWaitlistBody } from "@workspace/api-zod";
 import { z } from "zod";
 
@@ -36,10 +37,15 @@ export default function Waitlist() {
             form.setError("root", { message: res.message || "Failed to join waitlist." });
           }
         },
-        onError: (err: any) => {
-          form.setError("root", { 
-            message: err.response?.data?.error || "An unexpected error occurred. Please try again." 
-          });
+        onError: (err: unknown) => {
+          let message = "An unexpected error occurred. Please try again.";
+          if (err instanceof ApiError) {
+            const data = err.data as ErrorResponse | null;
+            message = data?.error ?? err.message;
+          } else if (err instanceof Error) {
+            message = err.message;
+          }
+          form.setError("root", { message });
         }
       }
     );
