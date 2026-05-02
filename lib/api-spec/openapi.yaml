@@ -509,8 +509,16 @@ components:
         tone:
           type: string
           enum: [direct, friendly, formal, playful]
+        hourlyRateCents:
+          type: integer
+          minimum: 0
+          description: "How much the user values an hour of their attention, in cents. Drives default attention pricing."
+        minimumEngagementMinutes:
+          type: integer
+          minimum: 0
+          description: "Minimum minutes of attention the agent will commit to any single request."
         updatedAt: { type: string, format: date-time }
-      required: [id, goals, values, filters, tone, updatedAt]
+      required: [id, goals, values, filters, tone, hourlyRateCents, minimumEngagementMinutes, updatedAt]
     AgentPreferencesUpdate:
       type: object
       properties:
@@ -529,6 +537,12 @@ components:
         tone:
           type: string
           enum: [direct, friendly, formal, playful]
+        hourlyRateCents:
+          type: integer
+          minimum: 0
+        minimumEngagementMinutes:
+          type: integer
+          minimum: 0
 
     AttentionEarningsPoint:
       type: object

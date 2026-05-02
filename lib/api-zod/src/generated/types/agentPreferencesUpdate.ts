@@ -15,4 +15,8 @@ export interface AgentPreferencesUpdate {
   /** @maxItems 25 */
   filters?: string[];
   tone?: AgentPreferencesUpdateTone;
+  /** @minimum 0 */
+  hourlyRateCents?: number;
+  /** @minimum 0 */
+  minimumEngagementMinutes?: number;
 }

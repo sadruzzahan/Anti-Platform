@@ -9,7 +9,7 @@ import {
   ApiError,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Bot, Plus, X, RotateCcw, Save } from "lucide-react";
+import { Bot, Plus, X, RotateCcw, Save, Clock, DollarSign } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -36,6 +36,8 @@ export default function Agent() {
   const [values, setValues] = useState<string[]>([]);
   const [filters, setFilters] = useState<string[]>([]);
   const [tone, setTone] = useState<AgentPreferencesTone>("direct");
+  const [hourlyRateDollars, setHourlyRateDollars] = useState<number>(150);
+  const [minimumEngagementMinutes, setMinimumEngagementMinutes] = useState<number>(15);
 
   const [newGoal, setNewGoal] = useState("");
   const [newValue, setNewValue] = useState("");
@@ -50,11 +52,20 @@ export default function Agent() {
       setValues(preferences.values || []);
       setFilters(preferences.filters || []);
       setTone(preferences.tone || "direct");
+      setHourlyRateDollars((preferences.hourlyRateCents ?? 0) / 100);
+      setMinimumEngagementMinutes(preferences.minimumEngagementMinutes ?? 0);
     }
   }, [preferences]);
 
   const handleSave = () => {
-    const data = { goals, values, filters, tone };
+    const data = {
+      goals,
+      values,
+      filters,
+      tone,
+      hourlyRateCents: Math.max(0, Math.round(hourlyRateDollars * 100)),
+      minimumEngagementMinutes: Math.max(0, Math.round(minimumEngagementMinutes)),
+    };
     
     if (isNotInitialized) {
       createAgent.mutate({ data }, {
@@ -84,6 +95,8 @@ export default function Agent() {
           setValues([]);
           setFilters([]);
           setTone("direct");
+          setHourlyRateDollars(150);
+          setMinimumEngagementMinutes(15);
           toast.success("Agent preferences reset.");
         },
         onError: () => toast.error("Failed to reset agent.")
@@ -138,6 +151,63 @@ export default function Agent() {
       </div>
 
       <div className="grid gap-6 md:grid-cols-2">
+        <Card className="md:col-span-2">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Clock className="h-5 w-5" />
+              Time-Value Settings
+            </CardTitle>
+            <CardDescription>
+              Anchor what your time is worth. Your agent uses these to set defaults
+              for attention pricing and to refuse engagements that aren't worth it.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-6 sm:grid-cols-2">
+            <div className="grid gap-2">
+              <Label className="flex items-center gap-1.5">
+                <DollarSign className="h-3.5 w-3.5 text-muted-foreground" />
+                Hourly rate (USD)
+              </Label>
+              <div className="relative">
+                <span className="absolute left-3 top-2.5 text-muted-foreground">$</span>
+                <Input
+                  type="number"
+                  className="pl-7"
+                  min={0}
+                  step={1}
+                  value={hourlyRateDollars}
+                  onChange={(e) =>
+                    setHourlyRateDollars(parseFloat(e.target.value) || 0)
+                  }
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Used to derive default per-message charges (e.g. $
+                {((hourlyRateDollars * minimumEngagementMinutes) / 60).toFixed(2)}{" "}
+                per {minimumEngagementMinutes}-min engagement).
+              </p>
+            </div>
+            <div className="grid gap-2">
+              <Label className="flex items-center gap-1.5">
+                <Clock className="h-3.5 w-3.5 text-muted-foreground" />
+                Minimum engagement (minutes)
+              </Label>
+              <Input
+                type="number"
+                min={0}
+                step={1}
+                value={minimumEngagementMinutes}
+                onChange={(e) =>
+                  setMinimumEngagementMinutes(parseInt(e.target.value, 10) || 0)
+                }
+              />
+              <p className="text-xs text-muted-foreground">
+                Smaller asks get auto-batched or refused. Set to 0 to allow micro-interactions.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
         <Card className="md:col-span-2">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">

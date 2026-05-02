@@ -13,5 +13,15 @@ export interface AgentPreferences {
   values: string[];
   filters: string[];
   tone: AgentPreferencesTone;
+  /**
+   * How much the user values an hour of their attention, in cents. Drives default attention pricing.
+   * @minimum 0
+   */
+  hourlyRateCents: number;
+  /**
+   * Minimum minutes of attention the agent will commit to any single request.
+   * @minimum 0
+   */
+  minimumEngagementMinutes: number;
   updatedAt: Date;
 }

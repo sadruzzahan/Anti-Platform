@@ -3,6 +3,7 @@ import {
   uuid,
   text,
   jsonb,
+  integer,
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
@@ -19,6 +20,10 @@ export const agentPreferencesTable = pgTable(
     values: jsonb("values").$type<string[]>().notNull().default([]),
     filters: jsonb("filters").$type<string[]>().notNull().default([]),
     tone: text("tone").notNull().default("direct"),
+    hourlyRateCents: integer("hourly_rate_cents").notNull().default(0),
+    minimumEngagementMinutes: integer("minimum_engagement_minutes")
+      .notNull()
+      .default(0),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

@@ -3,7 +3,9 @@ import {
   useGetDashboardSummary, 
   getGetDashboardSummaryQueryKey,
   useGetAttentionEarnings,
-  useGetVaultActivity
+  getGetAttentionEarningsQueryKey,
+  useGetVaultActivity,
+  getGetVaultActivityQueryKey,
 } from "@workspace/api-client-react";
 import { format } from "date-fns";
 import { 
@@ -29,11 +31,11 @@ export default function Dashboard() {
   });
 
   const { data: earnings, isLoading: isLoadingEarnings } = useGetAttentionEarnings({ days: 30 }, {
-    query: { queryKey: ["attentionEarnings", 30] } // using literal array because getGetAttentionEarningsQueryKey is not exposed properly or has wrong signature sometimes
+    query: { queryKey: getGetAttentionEarningsQueryKey({ days: 30 }) }
   });
 
   const { data: activities, isLoading: isLoadingActivities } = useGetVaultActivity({ limit: 5 }, {
-    query: { queryKey: ["vaultActivity", 5] }
+    query: { queryKey: getGetVaultActivityQueryKey({ limit: 5 }) }
   });
 
   const formatCurrency = (cents: number, currency: string = 'USD') => {

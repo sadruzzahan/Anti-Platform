@@ -406,12 +406,28 @@ export const DeleteMarketplaceListingParams = zod.object({
   id: zod.coerce.string().uuid(),
 });
 
+export const getAgentPreferencesResponseHourlyRateCentsMin = 0;
+
+export const getAgentPreferencesResponseMinimumEngagementMinutesMin = 0;
+
 export const GetAgentPreferencesResponse = zod.object({
   id: zod.string().uuid(),
   goals: zod.array(zod.string()),
   values: zod.array(zod.string()),
   filters: zod.array(zod.string()),
   tone: zod.enum(["direct", "friendly", "formal", "playful"]),
+  hourlyRateCents: zod
+    .number()
+    .min(getAgentPreferencesResponseHourlyRateCentsMin)
+    .describe(
+      "How much the user values an hour of their attention, in cents. Drives default attention pricing.",
+    ),
+  minimumEngagementMinutes: zod
+    .number()
+    .min(getAgentPreferencesResponseMinimumEngagementMinutesMin)
+    .describe(
+      "Minimum minutes of attention the agent will commit to any single request.",
+    ),
   updatedAt: zod.coerce.date(),
 });
 
@@ -430,6 +446,10 @@ export const createAgentPreferencesBodyFiltersItemMax = 200;
 
 export const createAgentPreferencesBodyFiltersMax = 25;
 
+export const createAgentPreferencesBodyHourlyRateCentsMin = 0;
+
+export const createAgentPreferencesBodyMinimumEngagementMinutesMin = 0;
+
 export const CreateAgentPreferencesBody = zod.object({
   goals: zod
     .array(zod.string().max(createAgentPreferencesBodyGoalsItemMax))
@@ -444,6 +464,14 @@ export const CreateAgentPreferencesBody = zod.object({
     .max(createAgentPreferencesBodyFiltersMax)
     .optional(),
   tone: zod.enum(["direct", "friendly", "formal", "playful"]).optional(),
+  hourlyRateCents: zod
+    .number()
+    .min(createAgentPreferencesBodyHourlyRateCentsMin)
+    .optional(),
+  minimumEngagementMinutes: zod
+    .number()
+    .min(createAgentPreferencesBodyMinimumEngagementMinutesMin)
+    .optional(),
 });
 
 export const updateAgentPreferencesBodyGoalsItemMax = 200;
@@ -457,6 +485,10 @@ export const updateAgentPreferencesBodyValuesMax = 25;
 export const updateAgentPreferencesBodyFiltersItemMax = 200;
 
 export const updateAgentPreferencesBodyFiltersMax = 25;
+
+export const updateAgentPreferencesBodyHourlyRateCentsMin = 0;
+
+export const updateAgentPreferencesBodyMinimumEngagementMinutesMin = 0;
 
 export const UpdateAgentPreferencesBody = zod.object({
   goals: zod
@@ -472,7 +504,19 @@ export const UpdateAgentPreferencesBody = zod.object({
     .max(updateAgentPreferencesBodyFiltersMax)
     .optional(),
   tone: zod.enum(["direct", "friendly", "formal", "playful"]).optional(),
+  hourlyRateCents: zod
+    .number()
+    .min(updateAgentPreferencesBodyHourlyRateCentsMin)
+    .optional(),
+  minimumEngagementMinutes: zod
+    .number()
+    .min(updateAgentPreferencesBodyMinimumEngagementMinutesMin)
+    .optional(),
 });
+
+export const updateAgentPreferencesResponseHourlyRateCentsMin = 0;
+
+export const updateAgentPreferencesResponseMinimumEngagementMinutesMin = 0;
 
 export const UpdateAgentPreferencesResponse = zod.object({
   id: zod.string().uuid(),
@@ -480,6 +524,18 @@ export const UpdateAgentPreferencesResponse = zod.object({
   values: zod.array(zod.string()),
   filters: zod.array(zod.string()),
   tone: zod.enum(["direct", "friendly", "formal", "playful"]),
+  hourlyRateCents: zod
+    .number()
+    .min(updateAgentPreferencesResponseHourlyRateCentsMin)
+    .describe(
+      "How much the user values an hour of their attention, in cents. Drives default attention pricing.",
+    ),
+  minimumEngagementMinutes: zod
+    .number()
+    .min(updateAgentPreferencesResponseMinimumEngagementMinutesMin)
+    .describe(
+      "Minimum minutes of attention the agent will commit to any single request.",
+    ),
   updatedAt: zod.coerce.date(),
 });
 
