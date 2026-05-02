@@ -3,91 +3,527 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: API specification for The Anti-Platform
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
-    description: Health operations
   - name: waitlist
-    description: Waitlist operations
+  - name: users
+  - name: vault
+  - name: attention
+  - name: marketplace
+  - name: agent
+  - name: dashboard
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/HealthStatus"
+              schema: { $ref: "#/components/schemas/HealthStatus" }
+
   /waitlist:
     post:
       operationId: joinWaitlist
       tags: [waitlist]
       summary: Join the Anti-Platform waitlist
-      description: Submit an email to join the waitlist.
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: "#/components/schemas/WaitlistRequest"
+            schema: { $ref: "#/components/schemas/WaitlistRequest" }
       responses:
         "200":
-          description: Successfully joined waitlist
+          description: Joined
+          content: { application/json: { schema: { $ref: "#/components/schemas/WaitlistResponse" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /me:
+    get:
+      operationId: getCurrentUser
+      tags: [users]
+      summary: Get the current demo user
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/User" } } }
+
+  /users:
+    get:
+      operationId: listUsers
+      tags: [users]
+      responses:
+        "200":
+          description: OK
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/WaitlistResponse"
-        "400":
-          description: Invalid email
+                type: array
+                items: { $ref: "#/components/schemas/User" }
+    post:
+      operationId: createUser
+      tags: [users]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/UserCreate" } } }
+      responses:
+        "201":
+          description: Created
+          content: { application/json: { schema: { $ref: "#/components/schemas/User" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /users/{id}:
+    parameters:
+      - $ref: "#/components/parameters/IdPath"
+    get:
+      operationId: getUser
+      tags: [users]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      operationId: updateUser
+      tags: [users]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/UserUpdate" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      operationId: deleteUser
+      tags: [users]
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /vault/connections:
+    get:
+      operationId: listVaultConnections
+      tags: [vault]
+      responses:
+        "200":
+          description: OK
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                type: array
+                items: { $ref: "#/components/schemas/VaultConnection" }
+    post:
+      operationId: createVaultConnection
+      tags: [vault]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/VaultConnectionCreate" } } }
+      responses:
+        "201":
+          description: Created
+          content: { application/json: { schema: { $ref: "#/components/schemas/VaultConnection" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /vault/connections/{id}:
+    parameters:
+      - $ref: "#/components/parameters/IdPath"
+    patch:
+      operationId: updateVaultConnection
+      tags: [vault]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/VaultConnectionUpdate" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/VaultConnection" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      operationId: deleteVaultConnection
+      tags: [vault]
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /vault/activity:
+    get:
+      operationId: getVaultActivity
+      tags: [vault]
+      summary: Recent vault activity events
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/VaultActivityEvent" }
+
+  /attention/rules:
+    get:
+      operationId: listAttentionRules
+      tags: [attention]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AttentionRule" }
+    post:
+      operationId: createAttentionRule
+      tags: [attention]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AttentionRuleCreate" } } }
+      responses:
+        "201":
+          description: Created
+          content: { application/json: { schema: { $ref: "#/components/schemas/AttentionRule" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /attention/rules/{id}:
+    parameters:
+      - $ref: "#/components/parameters/IdPath"
+    patch:
+      operationId: updateAttentionRule
+      tags: [attention]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AttentionRuleUpdate" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AttentionRule" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      operationId: deleteAttentionRule
+      tags: [attention]
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /attention/earnings:
+    get:
+      operationId: getAttentionEarnings
+      tags: [attention]
+      summary: Time-series of attention income
+      parameters:
+        - in: query
+          name: days
+          schema: { type: integer, minimum: 1, maximum: 365, default: 30 }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/AttentionEarningsSeries" } } }
+
+  /marketplace/listings:
+    get:
+      operationId: listMarketplaceListings
+      tags: [marketplace]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/MarketplaceListing" }
+    post:
+      operationId: createMarketplaceListing
+      tags: [marketplace]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/MarketplaceListingCreate" } } }
+      responses:
+        "201":
+          description: Created
+          content: { application/json: { schema: { $ref: "#/components/schemas/MarketplaceListing" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /marketplace/listings/{id}:
+    parameters:
+      - $ref: "#/components/parameters/IdPath"
+    patch:
+      operationId: updateMarketplaceListing
+      tags: [marketplace]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/MarketplaceListingUpdate" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MarketplaceListing" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      operationId: deleteMarketplaceListing
+      tags: [marketplace]
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /agent/preferences:
+    get:
+      operationId: getAgentPreferences
+      tags: [agent]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AgentPreferences" } } } }
+    put:
+      operationId: updateAgentPreferences
+      tags: [agent]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AgentPreferencesUpdate" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AgentPreferences" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /dashboard/summary:
+    get:
+      operationId: getDashboardSummary
+      tags: [dashboard]
+      summary: Aggregate dashboard stats
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/DashboardSummary" } } }
+
 components:
+  parameters:
+    IdPath:
+      in: path
+      name: id
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    BadRequest:
+      description: Bad request
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    NotFound:
+      description: Not found
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
   schemas:
     HealthStatus:
       type: object
       properties:
-        status:
-          type: string
-      required:
-        - status
-    WaitlistRequest:
-      type: object
-      properties:
-        email:
-          type: string
-          format: email
-          minLength: 3
-          maxLength: 254
-      required:
-        - email
-    WaitlistResponse:
-      type: object
-      properties:
-        success:
-          type: boolean
-        position:
-          type: integer
-          description: Approximate position on the waitlist
-        message:
-          type: string
-      required:
-        - success
-        - position
-        - message
+        status: { type: string }
+      required: [status]
+
     ErrorResponse:
       type: object
       properties:
-        error:
+        error: { type: string }
+      required: [error]
+
+    WaitlistRequest:
+      type: object
+      properties:
+        email: { type: string, format: email, minLength: 3, maxLength: 254 }
+      required: [email]
+    WaitlistResponse:
+      type: object
+      properties:
+        success: { type: boolean }
+        position: { type: integer }
+        message: { type: string }
+      required: [success, position, message]
+
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        displayName: { type: string }
+        createdAt: { type: string, format: date-time }
+      required: [id, email, displayName, createdAt]
+    UserCreate:
+      type: object
+      properties:
+        email: { type: string, format: email }
+        displayName: { type: string, minLength: 1, maxLength: 80 }
+      required: [email, displayName]
+    UserUpdate:
+      type: object
+      properties:
+        email: { type: string, format: email }
+        displayName: { type: string, minLength: 1, maxLength: 80 }
+
+    VaultConnection:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        platform: { type: string, description: "e.g. google, twitter, instagram" }
+        accountLabel: { type: string }
+        status:
           type: string
-      required:
-        - error
+          enum: [connected, paused, revoked]
+        dataPointsCount: { type: integer }
+        connectedAt: { type: string, format: date-time }
+      required: [id, platform, accountLabel, status, dataPointsCount, connectedAt]
+    VaultConnectionCreate:
+      type: object
+      properties:
+        platform: { type: string, minLength: 1, maxLength: 60 }
+        accountLabel: { type: string, minLength: 1, maxLength: 120 }
+        status: { type: string, enum: [connected, paused, revoked], default: connected }
+      required: [platform, accountLabel]
+    VaultConnectionUpdate:
+      type: object
+      properties:
+        accountLabel: { type: string, minLength: 1, maxLength: 120 }
+        status: { type: string, enum: [connected, paused, revoked] }
+
+    VaultActivityEvent:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        connectionId: { type: string, format: uuid, nullable: true }
+        platform: { type: string }
+        eventType:
+          type: string
+          enum: [connected, paused, revoked, sync, data_sold, rule_triggered]
+        message: { type: string }
+        createdAt: { type: string, format: date-time }
+      required: [id, platform, eventType, message, createdAt]
+
+    AttentionRule:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        context: { type: string, description: "e.g. work-hours, evenings, weekends" }
+        action:
+          type: string
+          enum: [block, charge, allow]
+        priceCents: { type: integer, description: "Price required for advertiser to reach you, in cents" }
+        active: { type: boolean }
+        createdAt: { type: string, format: date-time }
+      required: [id, name, context, action, priceCents, active, createdAt]
+    AttentionRuleCreate:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        context: { type: string, minLength: 1, maxLength: 80 }
+        action: { type: string, enum: [block, charge, allow] }
+        priceCents: { type: integer, minimum: 0, default: 0 }
+        active: { type: boolean, default: true }
+      required: [name, context, action]
+    AttentionRuleUpdate:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        context: { type: string, minLength: 1, maxLength: 80 }
+        action: { type: string, enum: [block, charge, allow] }
+        priceCents: { type: integer, minimum: 0 }
+        active: { type: boolean }
+
+    MarketplaceListing:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        category: { type: string, description: "e.g. browsing-history, location, purchases" }
+        terms: { type: string, description: "Plain-language terms" }
+        priceCents: { type: integer }
+        active: { type: boolean }
+        createdAt: { type: string, format: date-time }
+      required: [id, category, terms, priceCents, active, createdAt]
+    MarketplaceListingCreate:
+      type: object
+      properties:
+        category: { type: string, minLength: 1, maxLength: 80 }
+        terms: { type: string, minLength: 1, maxLength: 1000 }
+        priceCents: { type: integer, minimum: 0 }
+        active: { type: boolean, default: true }
+      required: [category, terms, priceCents]
+    MarketplaceListingUpdate:
+      type: object
+      properties:
+        category: { type: string, minLength: 1, maxLength: 80 }
+        terms: { type: string, minLength: 1, maxLength: 1000 }
+        priceCents: { type: integer, minimum: 0 }
+        active: { type: boolean }
+
+    AgentPreferences:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        goals:
+          type: array
+          items: { type: string }
+        values:
+          type: array
+          items: { type: string }
+        filters:
+          type: array
+          items: { type: string }
+        tone:
+          type: string
+          enum: [direct, friendly, formal, playful]
+        updatedAt: { type: string, format: date-time }
+      required: [id, goals, values, filters, tone, updatedAt]
+    AgentPreferencesUpdate:
+      type: object
+      properties:
+        goals:
+          type: array
+          items: { type: string, maxLength: 200 }
+          maxItems: 25
+        values:
+          type: array
+          items: { type: string, maxLength: 200 }
+          maxItems: 25
+        filters:
+          type: array
+          items: { type: string, maxLength: 200 }
+          maxItems: 25
+        tone:
+          type: string
+          enum: [direct, friendly, formal, playful]
+
+    AttentionEarningsPoint:
+      type: object
+      properties:
+        date: { type: string, format: date }
+        amountCents: { type: integer }
+      required: [date, amountCents]
+    AttentionEarningsSeries:
+      type: object
+      properties:
+        totalCents: { type: integer }
+        currency: { type: string }
+        points:
+          type: array
+          items: { $ref: "#/components/schemas/AttentionEarningsPoint" }
+      required: [totalCents, currency, points]
+
+    DashboardSummary:
+      type: object
+      properties:
+        vault:
+          type: object
+          properties:
+            connectionsCount: { type: integer }
+            dataPointsCount: { type: integer }
+          required: [connectionsCount, dataPointsCount]
+        attention:
+          type: object
+          properties:
+            activeRulesCount: { type: integer }
+            earningsToDateCents: { type: integer }
+          required: [activeRulesCount, earningsToDateCents]
+        marketplace:
+          type: object
+          properties:
+            activeListingsCount: { type: integer }
+            dataSoldCount: { type: integer }
+            revenueToDateCents: { type: integer }
+          required: [activeListingsCount, dataSoldCount, revenueToDateCents]
+        currency: { type: string }
+      required: [vault, attention, marketplace, currency]
