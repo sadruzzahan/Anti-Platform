@@ -8,3 +8,22 @@
 export interface HealthStatus {
   status: string;
 }
+
+export interface WaitlistRequest {
+  /**
+   * @minLength 3
+   * @maxLength 254
+   */
+  email: string;
+}
+
+export interface WaitlistResponse {
+  success: boolean;
+  /** Approximate position on the waitlist */
+  position: number;
+  message: string;
+}
+
+export interface ErrorResponse {
+  error: string;
+}

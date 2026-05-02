@@ -1,0 +1,20 @@
+uploads = []
+outputs = []
+
+[[generated]]
+id = "9v70tK9ZlKVBMZGTPc5uB"
+uri = "file://artifacts/anti-platform/src/assets/images/hero-art.png"
+type = "image"
+title = "hero abstract data ownership"
+
+[[generated]]
+id = "r1fAj3ZYrURbRs7k5JoEo"
+uri = "file://artifacts/anti-platform/src/assets/images/vault-art.png"
+type = "image"
+title = "vault abstract art"
+
+[[generated]]
+id = "OgCzsVpU4_zsS3p4YLbjk"
+uri = "file://artifacts/anti-platform/src/assets/images/ai-agent.png"
+type = "image"
+title = "ai agent abstract art"

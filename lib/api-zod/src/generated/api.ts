@@ -14,3 +14,24 @@ import * as zod from "zod";
 export const HealthCheckResponse = zod.object({
   status: zod.string(),
 });
+
+/**
+ * Submit an email to join the waitlist.
+ * @summary Join the Anti-Platform waitlist
+ */
+export const joinWaitlistBodyEmailMin = 3;
+export const joinWaitlistBodyEmailMax = 254;
+
+export const JoinWaitlistBody = zod.object({
+  email: zod
+    .string()
+    .email()
+    .min(joinWaitlistBodyEmailMin)
+    .max(joinWaitlistBodyEmailMax),
+});
+
+export const JoinWaitlistResponse = zod.object({
+  success: zod.boolean(),
+  position: zod.number().describe("Approximate position on the waitlist"),
+  message: zod.string(),
+});

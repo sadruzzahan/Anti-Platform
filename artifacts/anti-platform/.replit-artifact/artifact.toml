@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "The Anti-Platform"
+version = "1.0.0"
+id = "artifacts/anti-platform"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 19777
+
+[services.development]
+run = "pnpm --filter @workspace/anti-platform run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/anti-platform", "run", "build" ]
+publicDir = "artifacts/anti-platform/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "19777"
+BASE_PATH = "/"
