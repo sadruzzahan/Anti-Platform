@@ -34,7 +34,9 @@ export default defineConfig({
     },
     {
       name: "dashboard",
-      testMatch: /dashboard\.spec\.ts/,
+      // Match dashboard.spec.ts AND journeys.spec.ts (marketplace, agent,
+      // settings, vault) — both run against the dashboard origin.
+      testMatch: /(dashboard|journeys)\.spec\.ts/,
       use: {
         ...devices["Desktop Chrome"],
         baseURL: `http://127.0.0.1:${DASH_PORT}`,

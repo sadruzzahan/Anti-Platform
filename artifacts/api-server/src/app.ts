@@ -1,6 +1,7 @@
 import express, { type Express } from "express";
 import pinoHttp from "pino-http";
 import router from "./routes";
+import { bearerAuthGate } from "./middlewares/auth";
 import { logger } from "./lib/logger";
 import { env } from "./lib/env";
 import { errorHandler } from "./middlewares/error";
@@ -96,7 +97,7 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use("/api", router);
+app.use("/api", bearerAuthGate(), router);
 
 // Catch-all body-too-large from express.json — surface as a clean 413.
 app.use(((err, _req, res, next) => {
