@@ -184,6 +184,7 @@ jobs:
       STAGING_API_URL: ${{ secrets.STAGING_API_URL }}
       STAGING_LANDING_URL: ${{ secrets.STAGING_LANDING_URL }}
       STAGING_DASHBOARD_URL: ${{ secrets.STAGING_DASHBOARD_URL }}
+      STAGING_ROLLBACK_WEBHOOK_URL: ${{ secrets.STAGING_ROLLBACK_WEBHOOK_URL }}
     steps:
       - name: Bootstrap-mode skip vs. enforce
         id: gate
@@ -224,6 +225,22 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
       - if: steps.gate.outputs.skip != 'true'
         run: pnpm run smoke:staging
+      - name: Roll back staging on smoke failure
+        # Mirrors the prod-rollback step. STAGING_ROLLBACK_WEBHOOK_URL
+        # is configured by the deploy operator alongside the staging
+        # URL secrets; if unset, the step still runs so the failure is
+        # loud (and on-call gets paged via the bare CI red).
+        if: failure() && steps.gate.outputs.skip != 'true'
+        run: |
+          if [ -z "$STAGING_ROLLBACK_WEBHOOK_URL" ]; then
+            echo "::error ::staging smoke failed and STAGING_ROLLBACK_WEBHOOK_URL is unset — manual rollback required."
+            exit 1
+          fi
+          echo "Staging smoke failed — calling rollback webhook."
+          curl -fsS -X POST "$STAGING_ROLLBACK_WEBHOOK_URL" \
+            -H "Content-Type: application/json" \
+            -d "{\"sha\":\"${GITHUB_SHA}\",\"reason\":\"smoke-staging failed\"}" \
+            || (echo "::error ::Rollback webhook returned non-200; PAGE ON-CALL." && exit 1)
       - if: always() && steps.gate.outputs.skip != 'true'
         uses: actions/upload-artifact@v4
         with:

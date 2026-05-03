@@ -56,17 +56,17 @@ in deployed builds — that's the gate.
 
 | Secret | Purpose |
 |---|---|
-| `LOG_DESTINATION_URL` *(scaffold — pino transport not yet wired)* | HTTPS endpoint for shipped pino logs |
-| `LOG_DESTINATION_TOKEN` *(required if URL is set; boot fails otherwise)* | Bearer token for log shipper |
+| `LOG_DESTINATION_URL` | HTTPS NDJSON endpoint for shipped pino logs |
+| `LOG_DESTINATION_TOKEN` | Bearer token for log shipper *(required if URL is set; boot fails otherwise)* |
 | `STRIPE_SECRET_KEY` *(when wallet ships)* | Stripe Connect server-side key |
 | `STRIPE_WEBHOOK_SECRET` *(when wallet ships)* | Webhook-signature secret |
 
-> **Log shipping status:** the env-validator above accepts and pairs
-> these vars, but `lib/logger.ts` does not yet attach an HTTP transport
-> — pino still emits to stdout where the platform's log capture picks it
-> up. The transport is queued as its own task; do not set
-> `LOG_DESTINATION_URL` in production until that lands or logs will
-> appear shipped (boot succeeds) without actually being delivered.
+> **Log shipping behavior:** when `LOG_DESTINATION_URL` is set,
+> `lib/logger.ts` attaches a multistream HTTP shipper that POSTs
+> NDJSON-encoded log lines (batched up to 32 KB / 2 s) to the
+> destination with `Authorization: Bearer <LOG_DESTINATION_TOKEN>`.
+> stdout still receives every log line as the durable backstop, so a
+> flaky shipper never silently drops logs.
 
 **Verification:** `curl https://api.anti-platform.example/api/healthz`
 must return 200 within 30 s of deploy.

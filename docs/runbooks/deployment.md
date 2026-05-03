@@ -21,6 +21,7 @@ PR → CI green → merge to main
                  ▼
        pnpm smoke:staging  ← runs in CI against the staging URL
                  │
+            green? — no → STAGING_ROLLBACK_WEBHOOK_URL fires → revert
             green? — yes → ready to promote
                  │
                  ▼
