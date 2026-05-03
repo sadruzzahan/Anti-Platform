@@ -1,4 +1,6 @@
-import { Switch, Route, Router as WouterRouter } from "wouter";
+import { useEffect } from "react";
+import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
+import { trackPageview } from "@/lib/analytics";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -13,6 +15,19 @@ import ContactPage from "@/pages/legal/Contact";
 import ConsentBanner from "@/components/consent/ConsentBanner";
 
 const queryClient = new QueryClient();
+
+/**
+ * Fires a Plausible pageview on every client-side route change. Wrapped in
+ * its own component so the `useLocation` hook lives inside <WouterRouter>.
+ * Safe before consent — `trackPageview` is a no-op until analytics loads.
+ */
+function PageviewTracker() {
+  const [location] = useLocation();
+  useEffect(() => {
+    trackPageview();
+  }, [location]);
+  return null;
+}
 
 function Router() {
   return (
@@ -40,6 +55,7 @@ function App() {
           >
             Skip to content
           </a>
+          <PageviewTracker />
           <Router />
           <ConsentBanner />
         </WouterRouter>

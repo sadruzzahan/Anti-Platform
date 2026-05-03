@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useJoinWaitlist, ApiError } from "@workspace/api-client-react";
+import { track } from "@/lib/analytics";
 import type { ErrorResponse } from "@workspace/api-client-react";
 import { JoinWaitlistBody } from "@workspace/api-zod";
 import { z } from "zod";
@@ -32,6 +33,10 @@ export default function Waitlist() {
       {
         onSuccess: (res) => {
           if (res.success) {
+            // Conversion event — only recorded if the user has opted in to
+            // analytics. `position` lets us see waitlist growth bands without
+            // ever touching the email address.
+            track("waitlist_joined", { position: res.position });
             setSuccessData({ position: res.position });
           } else {
             form.setError("root", { message: res.message || "Failed to join waitlist." });

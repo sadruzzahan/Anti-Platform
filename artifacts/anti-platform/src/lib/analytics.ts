@@ -28,9 +28,14 @@ const TWELVE_MONTHS_MS = 365 * 24 * 60 * 60 * 1000;
 
 const PLAUSIBLE_DOMAIN =
   import.meta.env.VITE_PLAUSIBLE_DOMAIN ?? "anti-platform.dev";
+/**
+ * `manual` variant — Plausible will not auto-track the initial pageview;
+ * we call `track("pageview")` ourselves on every wouter route change so
+ * SPA navigations are captured. `outbound-links` adds outbound-click events.
+ */
 const PLAUSIBLE_SCRIPT_URL =
   import.meta.env.VITE_PLAUSIBLE_SCRIPT_URL ??
-  "https://plausible.io/js/script.outbound-links.js";
+  "https://plausible.io/js/script.manual.outbound-links.js";
 const SCRIPT_ID = "ap-analytics-script";
 
 declare global {
@@ -133,4 +138,13 @@ export function track(
   if (typeof window.plausible === "function") {
     window.plausible(eventName, props ? { props } : undefined);
   }
+}
+
+/**
+ * SPA pageview tracker. Fires a Plausible "pageview" event for the current
+ * URL — call on every wouter location change. No-op until analytics has been
+ * consented to and the script has loaded.
+ */
+export function trackPageview() {
+  track("pageview");
 }
