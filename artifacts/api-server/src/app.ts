@@ -1,7 +1,8 @@
 import express, { type Express } from "express";
 import pinoHttp from "pino-http";
+import { clerkMiddleware } from "@clerk/express";
+import { publishableKeyFromHost } from "@clerk/shared/keys";
 import router from "./routes";
-import { bearerAuthGate } from "./middlewares/auth";
 import { logger } from "./lib/logger";
 import { env } from "./lib/env";
 import { errorHandler } from "./middlewares/error";
@@ -13,6 +14,11 @@ import { requestIdMiddleware, genReqId } from "./lib/request-id";
 import { shutdownGuardMiddleware } from "./lib/shutdown";
 import { attachSentryToApp } from "./lib/sentry";
 import { mutationRateLimit } from "./lib/rate-limits-config";
+import {
+  CLERK_PROXY_PATH,
+  clerkProxyMiddleware,
+  getClerkProxyHost,
+} from "./middlewares/clerkProxyMiddleware";
 // Re-exported below for index.ts to install AFTER initSentry has run.
 void attachSentryToApp;
 
@@ -70,6 +76,10 @@ app.use(
   }),
 );
 
+// Clerk Frontend API proxy MUST be mounted before body parsers — it streams
+// raw bytes through to Clerk's hosted FAPI. Only active in production.
+app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
+
 // Body parsers with strict size cap (returns 413 on overflow).
 const bodyLimit = env().BODY_LIMIT;
 app.use(express.json({ limit: bodyLimit }));
@@ -77,14 +87,9 @@ app.use(express.urlencoded({ extended: true, limit: bodyLimit }));
 
 // NOTE on rate-limit keying:
 // The limiter's `userOrIpKey()` prefers `req.userId` when set and falls back
-// to IP. We deliberately do NOT populate `req.userId` from the demo-user
-// resolver here — there is no real authenticated principal in this build,
-// so attaching the same demo id to every request would collapse every
-// caller into a single shared bucket and let one actor throttle everyone
-// (especially severe on /waitlist at 5/min). Once a real auth middleware
-// lands it should set `req.userId` from the verified session/JWT, and the
-// dual-key behavior takes effect automatically without further changes.
-// Until then, all unauthenticated traffic is correctly keyed by IP.
+// to IP. requireAuth (mounted inside the user-scoped routers) populates
+// `req.userId` from the verified Clerk session, so authenticated traffic
+// gets per-user buckets and unauthenticated traffic stays IP-keyed.
 
 // Default rate limit on every mutating method, applied AFTER body parsing
 // so we don't burn CPU on rejected requests' bodies (already capped above).
@@ -97,7 +102,16 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use("/api", bearerAuthGate(), router);
+app.use(
+  clerkMiddleware((req) => ({
+    publishableKey: publishableKeyFromHost(
+      getClerkProxyHost(req) ?? "",
+      process.env.CLERK_PUBLISHABLE_KEY,
+    ),
+  })),
+);
+
+app.use("/api", router);
 
 // Catch-all body-too-large from express.json — surface as a clean 413.
 app.use(((err, _req, res, next) => {

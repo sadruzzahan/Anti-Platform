@@ -1,30 +1,8 @@
-import { asc, isNull } from "drizzle-orm";
+import type { Request, Response, NextFunction } from "express";
+import { eq } from "drizzle-orm";
+import { getAuth, clerkClient } from "@clerk/express";
 import { db, usersTable } from "@workspace/db";
 
-/**
- * Resolve the current demo user. There is no authentication in this build, so
- * we treat the oldest live user row as "the current user". Soft-deleted rows
- * are excluded so a tombstoned user never re-appears as the active one.
- *
- * The result is intentionally NOT cached: a CRUD call to /users/:id DELETE
- * could remove the previously-resolved user, and stale caching would cause
- * downstream FK violations on every user-scoped insert.
- */
-export async function getDemoUserId(): Promise<string> {
-  const rows = await db
-    .select({ id: usersTable.id })
-    .from(usersTable)
-    .where(isNull(usersTable.deletedAt))
-    .orderBy(asc(usersTable.createdAt))
-    .limit(1);
-  if (rows.length === 0) {
-    throw new HttpError(
-      503,
-      "No users in database. Run the seed script: pnpm --filter @workspace/db run seed",
-    );
-  }
-  return rows[0].id;
-}
 
 export class HttpError extends Error {
   readonly status: number;
@@ -32,4 +10,82 @@ export class HttpError extends Error {
     super(message);
     this.status = status;
   }
+}
+
+declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
+  namespace Express {
+    interface Request {
+      userId?: string;
+      clerkUserId?: string;
+    }
+  }
+}
+
+/**
+ * Resolve (and lazily provision) the local user record for the currently
+ * authenticated Clerk user.
+ *
+ * On first request from a new Clerk user we create a matching row in
+ * `usersTable`, copying over their primary email + display name so that all
+ * user-scoped tables (vault, attention, marketplace, etc.) have a stable
+ * internal user id to FK into.
+ */
+async function ensureUserForClerkId(clerkUserId: string): Promise<string> {
+  const existing = await db
+    .select({ id: usersTable.id })
+    .from(usersTable)
+    .where(eq(usersTable.clerkUserId, clerkUserId))
+    .limit(1);
+  if (existing.length) return existing[0].id;
+
+  const clerkUser = await clerkClient.users.getUser(clerkUserId);
+  const email =
+    clerkUser.primaryEmailAddress?.emailAddress ??
+    clerkUser.emailAddresses[0]?.emailAddress ??
+    `${clerkUserId}@users.anti-platform.local`;
+  const displayName =
+    [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(" ").trim() ||
+    clerkUser.username ||
+    email.split("@")[0];
+
+  // Upsert by clerk_user_id so that two parallel first-requests from the same
+  // user can't both create rows. ON CONFLICT (clerk_user_id) returns the
+  // existing row's id either way.
+  const [row] = await db
+    .insert(usersTable)
+    .values({ clerkUserId, email, displayName })
+    .onConflictDoUpdate({
+      target: usersTable.clerkUserId,
+      set: { clerkUserId },
+    })
+    .returning({ id: usersTable.id });
+  return row.id;
+}
+
+export async function requireAuth(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const auth = getAuth(req);
+    const clerkUserId = auth?.userId;
+    if (!clerkUserId) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+    req.clerkUserId = clerkUserId;
+    req.userId = await ensureUserForClerkId(clerkUserId);
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
+
+export function getUserId(req: Request): string {
+  if (!req.userId) {
+    throw new HttpError(401, "Unauthorized");
+  }
+  return req.userId;
 }

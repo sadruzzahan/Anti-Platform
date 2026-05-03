@@ -12,7 +12,7 @@ import {
   ListEarningEventsQueryParams,
 } from "@workspace/api-zod";
 import { badRequest, notFound, parseOrFail } from "../lib/respond";
-import { getDemoUserId } from "../lib/current-user";
+import { getUserId } from "../lib/current-user";
 
 const router: IRouter = Router();
 
@@ -68,8 +68,8 @@ async function getPayoutMethod(userId: string) {
   return rows[0] ?? null;
 }
 
-router.get("/wallet", async (_req, res) => {
-  const userId = await getDemoUserId();
+router.get("/wallet", async (req, res) => {
+  const userId = getUserId(req);
   const totals = await computeWalletTotals(userId);
   const payoutMethod = await getPayoutMethod(userId);
   return res.json({
@@ -83,7 +83,7 @@ router.get("/wallet/events", async (req, res) => {
   const params = ListEarningEventsQueryParams.safeParse(req.query);
   if (!params.success) return badRequest(res, "Invalid query");
   const limit = params.data.limit ?? 50;
-  const userId = await getDemoUserId();
+  const userId = getUserId(req);
   const rows = await db
     .select()
     .from(earningEventsTable)
@@ -93,8 +93,8 @@ router.get("/wallet/events", async (req, res) => {
   return res.json(rows);
 });
 
-router.get("/wallet/payouts", async (_req, res) => {
-  const userId = await getDemoUserId();
+router.get("/wallet/payouts", async (req, res) => {
+  const userId = getUserId(req);
   const rows = await db
     .select()
     .from(payoutsTable)
@@ -117,7 +117,7 @@ async function settlePayout(payoutId: string) {
 router.post("/wallet/payouts", async (req, res) => {
   const data = parseOrFail(RequestPayoutBody, req.body, res);
   if (!data) return;
-  const userId = await getDemoUserId();
+  const userId = getUserId(req);
 
   try {
     // Atomic balance reservation: lock the user's payout-method row, recompute
@@ -212,7 +212,7 @@ class PayoutError extends Error {}
 router.post("/wallet/payout-method", async (req, res) => {
   const data = parseOrFail(ConnectPayoutMethodBody, req.body, res);
   if (!data) return;
-  const userId = await getDemoUserId();
+  const userId = getUserId(req);
 
   const existing = await getPayoutMethod(userId);
   // Demo onboarding: derive a deterministic provider account id from the
@@ -255,8 +255,8 @@ router.post("/wallet/payout-method", async (req, res) => {
   return res.json(created);
 });
 
-router.delete("/wallet/payout-method", async (_req, res) => {
-  const userId = await getDemoUserId();
+router.delete("/wallet/payout-method", async (req, res) => {
+  const userId = getUserId(req);
   const [row] = await db
     .delete(payoutMethodsTable)
     .where(eq(payoutMethodsTable.userId, userId))

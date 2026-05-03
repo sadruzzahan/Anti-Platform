@@ -13,6 +13,8 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
+    "@clerk/express": "^2.1.12",
+    "@clerk/shared": "^4.9.0",
     "@opentelemetry/api": "^1.9.1",
     "@replit/connectors-sdk": "^0.4.0",
     "@sentry/node": "^10.51.0",
@@ -22,6 +24,7 @@
     "drizzle-orm": "catalog:",
     "express": "^5",
     "helmet": "^8.1.0",
+    "http-proxy-middleware": "^3.0.5",
     "pino": "^9",
     "pino-http": "^10",
     "zod": "catalog:"

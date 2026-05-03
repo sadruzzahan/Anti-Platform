@@ -7,12 +7,12 @@ import {
   marketplaceListingsTable,
   vaultConnectionsTable,
 } from "@workspace/db";
-import { getDemoUserId } from "../lib/current-user";
+import { getUserId } from "../lib/current-user";
 
 const router: IRouter = Router();
 
-router.get("/dashboard/summary", async (_req, res) => {
-  const userId = await getDemoUserId();
+router.get("/dashboard/summary", async (req, res) => {
+  const userId = getUserId(req);
 
   const [vaultAgg] = await db
     .select({

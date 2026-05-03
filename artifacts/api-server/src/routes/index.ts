@@ -8,11 +8,17 @@ import marketplaceRouter from "./marketplace";
 import agentRouter from "./agent";
 import dashboardRouter from "./dashboard";
 import walletRouter from "./wallet";
+import { requireAuth } from "../lib/current-user";
 
 const router: IRouter = Router();
 
+// Public routes — no authentication required.
 router.use(healthRouter);
 router.use(waitlistRouter);
+
+// Authenticated routes — every handler past this point assumes a logged-in
+// Clerk user and has `req.userId` populated with the local DB user id.
+router.use(requireAuth);
 router.use(usersRouter);
 router.use(vaultRouter);
 router.use(attentionRouter);

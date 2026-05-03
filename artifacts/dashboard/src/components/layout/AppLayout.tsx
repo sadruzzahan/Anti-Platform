@@ -1,16 +1,17 @@
 import React from "react";
 import { Link, useLocation } from "wouter";
-import { 
-  LayoutDashboard, 
-  Bot, 
-  Eye, 
-  Database, 
-  Store, 
+import {
+  LayoutDashboard,
+  Bot,
+  Eye,
+  Database,
+  Store,
   Wallet,
   Settings,
   Menu,
-  ChevronRight
+  LogOut,
 } from "lucide-react";
+import { useClerk, useUser } from "@clerk/react";
 import { useGetCurrentUser } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -30,7 +31,21 @@ const NAV_ITEMS = [
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
   const { data: user, isLoading, isError } = useGetCurrentUser();
+  const { user: clerkUser } = useUser();
+  const { signOut } = useClerk();
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
+
+  const handleSignOut = async () => {
+    await signOut({ redirectUrl: `${import.meta.env.BASE_URL}sign-in` });
+  };
+
+  const displayName =
+    user?.displayName ??
+    clerkUser?.fullName ??
+    clerkUser?.primaryEmailAddress?.emailAddress ??
+    "";
+  const email =
+    user?.email ?? clerkUser?.primaryEmailAddress?.emailAddress ?? "";
 
   if (isError) {
     return (
@@ -38,7 +53,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         <Alert variant="destructive" className="max-w-md">
           <AlertTitle>System Starting</AlertTitle>
           <AlertDescription>
-            The Anti-Platform demo backend is spinning up. Please wait a moment and refresh.
+            The Anti-Platform backend is spinning up. Please wait a moment and refresh.
           </AlertDescription>
         </Alert>
       </div>
@@ -55,8 +70,8 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             key={item.href}
             href={item.href}
             className={`flex items-center gap-3 px-3 py-2 rounded-md transition-all text-sm font-medium ${
-              isActive 
-                ? "bg-primary text-primary-foreground" 
+              isActive
+                ? "bg-primary text-primary-foreground"
                 : "text-foreground hover:bg-secondary hover:text-secondary-foreground"
             }`}
             onClick={() => setMobileMenuOpen(false)}
@@ -66,6 +81,40 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           </Link>
         );
       })}
+    </div>
+  );
+
+  const UserPanel = () => (
+    <div className="flex flex-col gap-3">
+      {isLoading ? (
+        <div className="flex items-center gap-3">
+          <Skeleton className="h-10 w-10 rounded-full" />
+          <div className="space-y-2">
+            <Skeleton className="h-4 w-24" />
+            <Skeleton className="h-3 w-32" />
+          </div>
+        </div>
+      ) : displayName ? (
+        <div className="flex items-center gap-3">
+          <div className="h-10 w-10 rounded-full bg-secondary flex items-center justify-center text-sm font-bold text-secondary-foreground shrink-0">
+            {displayName.charAt(0).toUpperCase()}
+          </div>
+          <div className="flex flex-col overflow-hidden flex-1">
+            <span className="text-sm font-medium truncate">{displayName}</span>
+            <span className="text-xs text-muted-foreground truncate">{email}</span>
+          </div>
+        </div>
+      ) : null}
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={handleSignOut}
+        data-testid="button-sign-out"
+        className="w-full justify-start gap-2"
+      >
+        <LogOut className="h-4 w-4" />
+        Sign out
+      </Button>
     </div>
   );
 
@@ -85,25 +134,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           <NavLinks />
         </div>
         <div className="p-4 mt-auto border-t">
-          {isLoading ? (
-            <div className="flex items-center gap-3">
-              <Skeleton className="h-10 w-10 rounded-full" />
-              <div className="space-y-2">
-                <Skeleton className="h-4 w-24" />
-                <Skeleton className="h-3 w-32" />
-              </div>
-            </div>
-          ) : user ? (
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-full bg-secondary flex items-center justify-center text-sm font-bold text-secondary-foreground">
-                {user.displayName.charAt(0).toUpperCase()}
-              </div>
-              <div className="flex flex-col overflow-hidden">
-                <span className="text-sm font-medium truncate">{user.displayName}</span>
-                <span className="text-xs text-muted-foreground truncate">{user.email}</span>
-              </div>
-            </div>
-          ) : null}
+          <UserPanel />
         </div>
       </aside>
 
@@ -134,6 +165,9 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               </div>
               <div className="flex-1 px-4 py-6 overflow-y-auto">
                 <NavLinks />
+              </div>
+              <div className="p-4 border-t">
+                <UserPanel />
               </div>
             </SheetContent>
           </Sheet>

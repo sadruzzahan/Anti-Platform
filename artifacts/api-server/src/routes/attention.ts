@@ -15,13 +15,13 @@ import {
 } from "@workspace/api-zod";
 import { z } from "zod";
 import { badRequest, notFound, parseOrFail } from "../lib/respond";
-import { getDemoUserId } from "../lib/current-user";
+import { getUserId } from "../lib/current-user";
 
 const router: IRouter = Router();
 const idParam = z.object({ id: z.string().uuid() });
 
-router.get("/attention/rules", async (_req, res) => {
-  const userId = await getDemoUserId();
+router.get("/attention/rules", async (req, res) => {
+  const userId = getUserId(req);
   const rows = await db
     .select()
     .from(attentionRulesTable)
@@ -33,7 +33,7 @@ router.get("/attention/rules", async (_req, res) => {
 router.get("/attention/rules/:id", async (req, res) => {
   const p = idParam.safeParse(req.params);
   if (!p.success) return notFound(res);
-  const userId = await getDemoUserId();
+  const userId = getUserId(req);
   const rows = await db
     .select()
     .from(attentionRulesTable)
@@ -51,7 +51,7 @@ router.get("/attention/rules/:id", async (req, res) => {
 router.post("/attention/rules", async (req, res) => {
   const data = parseOrFail(CreateAttentionRuleBody, req.body, res);
   if (!data) return;
-  const userId = await getDemoUserId();
+  const userId = getUserId(req);
   const [row] = await db
     .insert(attentionRulesTable)
     .values({
@@ -71,7 +71,7 @@ router.patch("/attention/rules/:id", async (req, res) => {
   if (!p.success) return notFound(res);
   const data = parseOrFail(UpdateAttentionRuleBody, req.body, res);
   if (!data) return;
-  const userId = await getDemoUserId();
+  const userId = getUserId(req);
   const [row] = await db
     .update(attentionRulesTable)
     .set(data)
@@ -89,7 +89,7 @@ router.patch("/attention/rules/:id", async (req, res) => {
 router.delete("/attention/rules/:id", async (req, res) => {
   const p = idParam.safeParse(req.params);
   if (!p.success) return notFound(res);
-  const userId = await getDemoUserId();
+  const userId = getUserId(req);
   const [row] = await db
     .delete(attentionRulesTable)
     .where(
@@ -107,7 +107,7 @@ router.get("/attention/earnings", async (req, res) => {
   const params = GetAttentionEarningsQueryParams.safeParse(req.query);
   if (!params.success) return badRequest(res, "Invalid query");
   const days = params.data.days ?? 30;
-  const userId = await getDemoUserId();
+  const userId = getUserId(req);
 
   const since = new Date();
   since.setUTCHours(0, 0, 0, 0);
@@ -166,7 +166,7 @@ router.post("/attention/rules/:id/charges", async (req, res) => {
   if (!p.success) return notFound(res);
   const data = parseOrFail(RecordAttentionChargeBody, req.body, res);
   if (!data) return;
-  const userId = await getDemoUserId();
+  const userId = getUserId(req);
 
   const rows = await db
     .select()

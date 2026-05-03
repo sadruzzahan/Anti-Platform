@@ -44,7 +44,7 @@ export default defineConfig(async ({ command }) => {
     base: basePath,
     plugins: [
       react(),
-      tailwindcss(),
+      tailwindcss({ optimize: false }),
       runtimeErrorOverlay(),
       ...(command !== "build" &&
       process.env.NODE_ENV !== "production" &&

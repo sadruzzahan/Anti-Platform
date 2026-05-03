@@ -13,7 +13,7 @@ import {
 } from "@workspace/api-zod";
 import { z } from "zod";
 import { badRequest, notFound, parseOrFail } from "../lib/respond";
-import { getDemoUserId } from "../lib/current-user";
+import { getUserId } from "../lib/current-user";
 
 const router: IRouter = Router();
 const idParam = z.object({ id: z.string().uuid() });
@@ -30,8 +30,8 @@ const aliveListing = (userId: string, id?: string) =>
         isNull(marketplaceListingsTable.deletedAt),
       );
 
-router.get("/marketplace/listings", async (_req, res) => {
-  const userId = await getDemoUserId();
+router.get("/marketplace/listings", async (req, res) => {
+  const userId = getUserId(req);
   const rows = await db
     .select()
     .from(marketplaceListingsTable)
@@ -43,7 +43,7 @@ router.get("/marketplace/listings", async (_req, res) => {
 router.get("/marketplace/listings/:id", async (req, res) => {
   const p = idParam.safeParse(req.params);
   if (!p.success) return notFound(res);
-  const userId = await getDemoUserId();
+  const userId = getUserId(req);
   const rows = await db
     .select()
     .from(marketplaceListingsTable)
@@ -56,7 +56,7 @@ router.get("/marketplace/listings/:id", async (req, res) => {
 router.post("/marketplace/listings", async (req, res) => {
   const data = parseOrFail(CreateMarketplaceListingBody, req.body, res);
   if (!data) return;
-  const userId = await getDemoUserId();
+  const userId = getUserId(req);
   const [row] = await db
     .insert(marketplaceListingsTable)
     .values({
@@ -75,7 +75,7 @@ router.patch("/marketplace/listings/:id", async (req, res) => {
   if (!p.success) return notFound(res);
   const data = parseOrFail(UpdateMarketplaceListingBody, req.body, res);
   if (!data) return;
-  const userId = await getDemoUserId();
+  const userId = getUserId(req);
   const [row] = await db
     .update(marketplaceListingsTable)
     .set(data)
@@ -88,7 +88,7 @@ router.patch("/marketplace/listings/:id", async (req, res) => {
 router.delete("/marketplace/listings/:id", async (req, res) => {
   const p = idParam.safeParse(req.params);
   if (!p.success) return notFound(res);
-  const userId = await getDemoUserId();
+  const userId = getUserId(req);
   // Soft-delete: keep historical earnings & sales counts intact while hiding
   // the listing from API surfaces.
   const [row] = await db
@@ -105,7 +105,7 @@ router.post("/marketplace/listings/:id/sales", async (req, res) => {
   if (!p.success) return notFound(res);
   const data = parseOrFail(RecordMarketplaceSaleBody, req.body, res);
   if (!data) return;
-  const userId = await getDemoUserId();
+  const userId = getUserId(req);
 
   const rows = await db
     .select()

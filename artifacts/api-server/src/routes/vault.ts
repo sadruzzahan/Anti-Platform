@@ -16,7 +16,7 @@ import {
 } from "@workspace/api-zod";
 import { z } from "zod";
 import { badRequest, notFound, parseOrFail } from "../lib/respond";
-import { getDemoUserId } from "../lib/current-user";
+import { getUserId } from "../lib/current-user";
 import {
   fetchProviderProfile,
   isProviderAvailable,
@@ -64,8 +64,8 @@ function presentConnection(row: VaultConnection) {
   return { ...rest, externalAccountId };
 }
 
-router.get("/vault/connections", async (_req, res) => {
-  const userId = await getDemoUserId();
+router.get("/vault/connections", async (req, res) => {
+  const userId = getUserId(req);
   const rows = await db
     .select()
     .from(vaultConnectionsTable)
@@ -77,7 +77,7 @@ router.get("/vault/connections", async (_req, res) => {
 router.get("/vault/connections/:id", async (req, res) => {
   const p = idParam.safeParse(req.params);
   if (!p.success) return notFound(res);
-  const userId = await getDemoUserId();
+  const userId = getUserId(req);
   const rows = await db
     .select()
     .from(vaultConnectionsTable)
@@ -90,7 +90,7 @@ router.get("/vault/connections/:id", async (req, res) => {
 router.post("/vault/connections", async (req, res) => {
   const data = parseOrFail(CreateVaultConnectionBody, req.body, res);
   if (!data) return;
-  const userId = await getDemoUserId();
+  const userId = getUserId(req);
   const [row] = await db
     .insert(vaultConnectionsTable)
     .values({
@@ -115,7 +115,7 @@ router.patch("/vault/connections/:id", async (req, res) => {
   if (!p.success) return notFound(res);
   const data = parseOrFail(UpdateVaultConnectionBody, req.body, res);
   if (!data) return;
-  const userId = await getDemoUserId();
+  const userId = getUserId(req);
   const [row] = await db
     .update(vaultConnectionsTable)
     .set(data)
@@ -137,7 +137,7 @@ router.patch("/vault/connections/:id", async (req, res) => {
 router.delete("/vault/connections/:id", async (req, res) => {
   const p = idParam.safeParse(req.params);
   if (!p.success) return notFound(res);
-  const userId = await getDemoUserId();
+  const userId = getUserId(req);
   const existing = await db
     .select()
     .from(vaultConnectionsTable)
@@ -194,7 +194,7 @@ router.delete("/vault/connections/:id", async (req, res) => {
 router.get("/vault/activity", async (req, res) => {
   const params = GetVaultActivityQueryParams.safeParse(req.query);
   if (!params.success) return badRequest(res, "Invalid query");
-  const userId = await getDemoUserId();
+  const userId = getUserId(req);
   const limit = params.data.limit ?? 20;
   const rows = await db
     .select()
@@ -231,7 +231,7 @@ router.post("/vault/integrations/:provider/connect", async (req, res) => {
   const p = providerParam.safeParse(req.params);
   if (!p.success) return badRequest(res, "Unsupported provider");
   const provider = p.data.provider;
-  const userId = await getDemoUserId();
+  const userId = getUserId(req);
   const platform = PROVIDER_TO_PLATFORM[provider];
 
   let profile;
@@ -291,7 +291,7 @@ router.post("/vault/integrations/:provider/connect", async (req, res) => {
 router.post("/vault/connections/:id/sync", async (req, res) => {
   const p = idParam.safeParse(req.params);
   if (!p.success) return notFound(res);
-  const userId = await getDemoUserId();
+  const userId = getUserId(req);
   const rows = await db
     .select()
     .from(vaultConnectionsTable)

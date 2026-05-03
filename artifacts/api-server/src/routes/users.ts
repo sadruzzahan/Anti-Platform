@@ -4,19 +4,19 @@ import { db, usersTable } from "@workspace/db";
 import { CreateUserBody, UpdateUserBody } from "@workspace/api-zod";
 import { z } from "zod";
 import { badRequest, notFound, parseOrFail } from "../lib/respond";
-import { getDemoUserId } from "../lib/current-user";
+import { getUserId } from "../lib/current-user";
 
 const router: IRouter = Router();
 const idParam = z.object({ id: z.string().uuid() });
 
-router.get("/me", async (_req, res) => {
-  const id = await getDemoUserId();
+router.get("/me", async (req, res) => {
+  const id = getUserId(req);
   const rows = await db
     .select()
     .from(usersTable)
     .where(and(eq(usersTable.id, id), isNull(usersTable.deletedAt)))
     .limit(1);
-  if (!rows.length) return notFound(res, "Demo user missing");
+  if (!rows.length) return notFound(res, "Current user not found");
   return res.json(rows[0]);
 });
 

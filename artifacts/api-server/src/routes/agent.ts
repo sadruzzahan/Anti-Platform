@@ -9,7 +9,7 @@ import {
 } from "@workspace/db";
 import { UpdateAgentPreferencesBody } from "@workspace/api-zod";
 import { notFound, parseOrFail } from "../lib/respond";
-import { getDemoUserId } from "../lib/current-user";
+import { getUserId } from "../lib/current-user";
 
 const router: IRouter = Router();
 
@@ -53,8 +53,8 @@ async function loadCurrent(userId: string) {
   return rows[0] ?? null;
 }
 
-router.get("/agent/preferences", async (_req, res) => {
-  const userId = await getDemoUserId();
+router.get("/agent/preferences", async (req, res) => {
+  const userId = getUserId(req);
   const row = await loadCurrent(userId);
   if (!row) return notFound(res, "Agent preferences not initialized.");
   return res.json(present(row));
@@ -63,7 +63,7 @@ router.get("/agent/preferences", async (_req, res) => {
 router.post("/agent/preferences", async (req, res) => {
   const data = parseOrFail(UpdateAgentPreferencesBody, req.body, res);
   if (!data) return;
-  const userId = await getDemoUserId();
+  const userId = getUserId(req);
   const existing = await loadCurrent(userId);
   if (existing) {
     return res
@@ -85,7 +85,7 @@ router.post("/agent/preferences", async (req, res) => {
 router.put("/agent/preferences", async (req, res) => {
   const data = parseOrFail(UpdateAgentPreferencesBody, req.body, res);
   if (!data) return;
-  const userId = await getDemoUserId();
+  const userId = getUserId(req);
   const existing = await loadCurrent(userId);
   const { goals, values, filters, ...scalar } = data;
   if (!existing) {
@@ -114,8 +114,8 @@ router.put("/agent/preferences", async (req, res) => {
   return res.json(present(row));
 });
 
-router.delete("/agent/preferences", async (_req, res) => {
-  const userId = await getDemoUserId();
+router.delete("/agent/preferences", async (req, res) => {
+  const userId = getUserId(req);
   const [row] = await db
     .delete(agentPreferencesTable)
     .where(eq(agentPreferencesTable.userId, userId))
