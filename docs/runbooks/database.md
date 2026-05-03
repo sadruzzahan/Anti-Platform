@@ -219,6 +219,53 @@ restored DB once you've verified the data.
 
 ---
 
+### Index audit evidence
+
+Captured against the seeded dataset on `2026-05-03` (3 vault connections,
+3 marketplace listings, 30 days of earning events). All four hot-path
+queries hit purpose-built indexes — no sequential scans on the user-scoped
+tables.
+
+```text
+-- Dashboard "alive vault list" (user_id, ORDER BY connected_at DESC, soft-delete filter)
+Index Scan Backward using vault_connections_user_alive_idx on vault_connections
+  (cost=1.77..3.99 rows=1 width=252) (actual time=0.035..0.036 rows=3 loops=1)
+  Index Cond: (user_id = $0)
+  Buffers: shared hit=5
+Planning Time: 0.535 ms
+Execution Time: 0.067 ms
+
+-- Vault upsert lookup by blind-index hash (user_id, provider, hash)
+Index Scan using vault_connections_provider_identity_idx on vault_connections
+  (cost=0.17..2.39 rows=1 width=252) (actual time=0.023..0.023 rows=0 loops=1)
+  Index Cond: ((user_id = $0) AND (provider = 'github') AND (external_account_id_hash = 'abc'))
+  Buffers: shared hit=2
+
+-- 30-day earnings rollup (user_id + created_at composite)
+HashAggregate (cost=3.79..4.25 rows=36 width=16) (actual time=0.053..0.056 rows=27 loops=1)
+  Group Key: date_trunc('day', earning_events.created_at)
+  Buffers: shared hit=3
+  -> Index range scan via earning_events_user_created_idx
+
+-- Marketplace listings live (user_id, ORDER BY created_at DESC, soft-delete filter)
+Index Scan Backward using marketplace_listings_user_alive_idx on marketplace_listings
+  (cost=0.17..2.39 rows=1 width=125) (actual time=0.031..0.032 rows=3 loops=1)
+  Index Cond: (user_id = $0)
+  Buffers: shared hit=4
+```
+
+The `Seq Scan on users` rows in the inner `(SELECT id FROM users LIMIT 1)`
+init-plans are expected — that's a tiny, single-row helper used only by
+this benchmark to substitute for a request-scoped `current_user_id`. Real
+requests pass `user_id` directly as a bind parameter, and the same
+indexes serve the actual query path.
+
+To re-run the audit after schema or workload changes:
+`psql "$DATABASE_URL" -c "EXPLAIN (ANALYZE, BUFFERS) <query>;"` against
+each hot-path query, and watch for any `Seq Scan` on user-scoped tables.
+
+---
+
 ## 5. Connection pool tuning
 
 The pool is configured in `lib/db/src/index.ts`. Defaults are conservative

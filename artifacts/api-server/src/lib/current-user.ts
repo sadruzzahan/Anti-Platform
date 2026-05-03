@@ -1,4 +1,4 @@
-import { and, asc, isNull } from "drizzle-orm";
+import { asc, isNull } from "drizzle-orm";
 import { db, usersTable } from "@workspace/db";
 
 /**
