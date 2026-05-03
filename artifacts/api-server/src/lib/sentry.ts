@@ -23,10 +23,12 @@ export function initSentry(): boolean {
     return false;
   }
 
-  // Use the same release id we hand out via /api/version so Sentry
-  // groups issues per shipped build, even when RELEASE_VERSION env var
-  // wasn't injected (release.json from the bundle wins).
-  const releaseId = getRelease().version;
+  // Sentry's release id is the git SHA so issues correlate exactly with
+  // the deployed commit (the launch-checklist's release-correlation
+  // contract). /api/version exposes both the human version and the SHA;
+  // observability tools key off SHA. release.json (built by build.mjs)
+  // is the source of truth, with RELEASE_SHA env as escape-hatch.
+  const releaseId = getRelease().sha;
   Sentry.init({
     dsn: e.SENTRY_DSN,
     environment: e.NODE_ENV,

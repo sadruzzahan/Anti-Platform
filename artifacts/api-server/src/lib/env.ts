@@ -110,8 +110,12 @@ export function loadEnv(): Env {
     }
   }
 
-  // If a log destination URL is set we MUST have a token — silent log
-  // loss in production is a worse failure mode than a noisy boot.
+  // If a log destination URL is set we MUST have a token. The actual
+  // pino transport wiring is intentionally not implemented in this
+  // task (Task #22 ships the validator + runbooks; the transport ships
+  // with the dedicated log-shipping task). Treating both env vars as
+  // optional-but-paired here means the contract is enforced now and
+  // the transport can be added without a follow-up env-validation PR.
   if (data.LOG_DESTINATION_URL && !data.LOG_DESTINATION_TOKEN) {
     throw new Error(
       "LOG_DESTINATION_URL is set but LOG_DESTINATION_TOKEN is missing.",

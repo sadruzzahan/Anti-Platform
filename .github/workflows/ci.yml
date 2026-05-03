@@ -8,6 +8,13 @@ on:
   workflow_dispatch:
     # Used by the deploy operator to trigger smoke-prod after promoting
     # staging → production via the Replit deploy UI.
+  repository_dispatch:
+    # The Replit deploy pipeline POSTs `event_type: prod-deployed` to
+    # the GitHub repo dispatch API immediately after promotion succeeds.
+    # That fires the smoke-prod job automatically, achieving the
+    # "automatic post-deploy gate" without coupling to a non-existent
+    # GitHub-side deploy event.
+    types: [prod-deployed]
 
 env:
   PNPM_VERSION: "10.26.1"
@@ -113,47 +120,56 @@ jobs:
   smoke-prod:
     name: Smoke against production (post-promote)
     runs-on: ubuntu-latest
-    # Triggered manually after promoting staging → prod via the Replit
-    # deploy UI. Falling back to manual dispatch (rather than auto-run)
-    # is deliberate: the promote action lives outside this repo, so
-    # there's no merge event we can hang an automatic post-promote on.
-    # The job still acts as a hard gate — failure invokes the rollback
-    # webhook the operator configures (PROD_ROLLBACK_WEBHOOK_URL secret).
-    if: github.event_name == 'workflow_dispatch'
+    # Auto-fires on `repository_dispatch: prod-deployed` (sent by the
+    # Replit deploy pipeline after a successful promotion). Also
+    # available via manual workflow_dispatch for re-runs.
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'repository_dispatch' && github.event.action == 'prod-deployed')
     env:
       PROD_API_URL: ${{ secrets.PROD_API_URL }}
       PROD_LANDING_URL: ${{ secrets.PROD_LANDING_URL }}
       PROD_DASHBOARD_URL: ${{ secrets.PROD_DASHBOARD_URL }}
       PROD_ROLLBACK_WEBHOOK_URL: ${{ secrets.PROD_ROLLBACK_WEBHOOK_URL }}
     steps:
+      - name: Validate required prod-smoke secrets are configured
+        # Hard fail if any of the four required smoke secrets is unset.
+        # We deliberately do NOT no-op silently here — production smoke
+        # being skipped after an actual prod deploy is itself a launch
+        # blocker, so we want the CI gate to go red and page on-call.
+        run: |
+          missing=()
+          [ -z "$PROD_API_URL" ] && missing+=("PROD_API_URL")
+          [ -z "$PROD_LANDING_URL" ] && missing+=("PROD_LANDING_URL")
+          [ -z "$PROD_DASHBOARD_URL" ] && missing+=("PROD_DASHBOARD_URL")
+          [ -z "$PROD_ROLLBACK_WEBHOOK_URL" ] && missing+=("PROD_ROLLBACK_WEBHOOK_URL")
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error ::Required prod-smoke secrets unset: ${missing[*]}. See docs/runbooks/launch-checklist.md."
+            exit 1
+          fi
       - uses: actions/checkout@v4
-      - name: Skip when prod URL is not configured
-        if: env.PROD_API_URL == ''
-        run: echo "PROD_API_URL not set — configure repo secret to enable production smoke."
       - uses: pnpm/action-setup@v4
-        if: env.PROD_API_URL != ''
         with: { version: "${{ env.PNPM_VERSION }}" }
       - uses: actions/setup-node@v4
-        if: env.PROD_API_URL != ''
         with:
           node-version: "${{ env.NODE_VERSION }}"
           cache: "pnpm"
-      - if: env.PROD_API_URL != ''
-        run: pnpm install --frozen-lockfile
-      - if: env.PROD_API_URL != ''
-        run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
       - id: smoke
-        if: env.PROD_API_URL != ''
         run: pnpm run smoke:prod
       - name: Roll back on smoke failure
-        if: failure() && env.PROD_API_URL != '' && env.PROD_ROLLBACK_WEBHOOK_URL != ''
+        # Always runs on failure (no conditional gate beyond `failure()`).
+        # The validate step above guarantees PROD_ROLLBACK_WEBHOOK_URL
+        # is set by the time we reach here, so this is unconditional.
+        if: failure()
         run: |
           echo "Production smoke failed — calling rollback webhook."
           curl -fsS -X POST "$PROD_ROLLBACK_WEBHOOK_URL" \
             -H "Content-Type: application/json" \
             -d "{\"sha\":\"${GITHUB_SHA}\",\"reason\":\"smoke-prod failed\"}" \
-            || (echo "Rollback webhook returned non-200; PAGE ON-CALL." && exit 1)
-      - if: always() && env.PROD_API_URL != ''
+            || (echo "::error ::Rollback webhook returned non-200; PAGE ON-CALL." && exit 1)
+      - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: smoke-prod-report
@@ -164,33 +180,51 @@ jobs:
     runs-on: ubuntu-latest
     needs: [e2e]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    # Only runs if the staging URL secrets are configured; otherwise the
-    # job no-ops so the CI green/red gate isn't blocked on infra setup
-    # that lives outside the repo.
     env:
       STAGING_API_URL: ${{ secrets.STAGING_API_URL }}
       STAGING_LANDING_URL: ${{ secrets.STAGING_LANDING_URL }}
       STAGING_DASHBOARD_URL: ${{ secrets.STAGING_DASHBOARD_URL }}
     steps:
+      - name: Bootstrap-mode skip vs. enforce
+        id: gate
+        # Bootstrap mode: when NONE of the staging URL secrets are set,
+        # we treat the staging environment as "not yet provisioned" and
+        # no-op the job so the CI gate isn't blocked by infra setup that
+        # lives outside the repo. As soon as ANY staging URL is set we
+        # require ALL three — a partial config is a misconfiguration,
+        # not a bootstrap.
+        run: |
+          if [ -z "$STAGING_API_URL" ] && [ -z "$STAGING_LANDING_URL" ] && [ -z "$STAGING_DASHBOARD_URL" ]; then
+            echo "Bootstrap mode — no STAGING_* secrets set; skipping."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          missing=()
+          [ -z "$STAGING_API_URL" ] && missing+=("STAGING_API_URL")
+          [ -z "$STAGING_LANDING_URL" ] && missing+=("STAGING_LANDING_URL")
+          [ -z "$STAGING_DASHBOARD_URL" ] && missing+=("STAGING_DASHBOARD_URL")
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error ::Partial staging-smoke config — missing: ${missing[*]}"
+            exit 1
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
-      - name: Skip when staging URL is not configured
-        if: env.STAGING_API_URL == ''
-        run: echo "STAGING_API_URL not set — skipping smoke (configure repo secret to enable)."
+        if: steps.gate.outputs.skip != 'true'
       - uses: pnpm/action-setup@v4
-        if: env.STAGING_API_URL != ''
+        if: steps.gate.outputs.skip != 'true'
         with: { version: "${{ env.PNPM_VERSION }}" }
       - uses: actions/setup-node@v4
-        if: env.STAGING_API_URL != ''
+        if: steps.gate.outputs.skip != 'true'
         with:
           node-version: "${{ env.NODE_VERSION }}"
           cache: "pnpm"
-      - if: env.STAGING_API_URL != ''
+      - if: steps.gate.outputs.skip != 'true'
         run: pnpm install --frozen-lockfile
-      - if: env.STAGING_API_URL != ''
+      - if: steps.gate.outputs.skip != 'true'
         run: pnpm exec playwright install --with-deps chromium
-      - if: env.STAGING_API_URL != ''
+      - if: steps.gate.outputs.skip != 'true'
         run: pnpm run smoke:staging
-      - if: always() && env.STAGING_API_URL != ''
+      - if: always() && steps.gate.outputs.skip != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: smoke-staging-report
