@@ -159,10 +159,12 @@ jobs:
       - id: smoke
         run: pnpm run smoke:prod
       - name: Roll back on smoke failure
-        # Always runs on failure (no conditional gate beyond `failure()`).
-        # The validate step above guarantees PROD_ROLLBACK_WEBHOOK_URL
-        # is set by the time we reach here, so this is unconditional.
-        if: failure()
+        # Scope rollback to ONLY a smoke-step failure, not any earlier
+        # tooling failure (checkout / install / playwright install).
+        # Rolling back a healthy production deploy because npm registry
+        # 503'd would itself be the incident — the right move on
+        # tooling failure is to retry CI, not to revert prod.
+        if: always() && steps.smoke.outcome == 'failure'
         run: |
           echo "Production smoke failed — calling rollback webhook."
           curl -fsS -X POST "$PROD_ROLLBACK_WEBHOOK_URL" \
@@ -223,14 +225,14 @@ jobs:
         run: pnpm install --frozen-lockfile
       - if: steps.gate.outputs.skip != 'true'
         run: pnpm exec playwright install --with-deps chromium
-      - if: steps.gate.outputs.skip != 'true'
+      - id: smoke
+        if: steps.gate.outputs.skip != 'true'
         run: pnpm run smoke:staging
       - name: Roll back staging on smoke failure
-        # Mirrors the prod-rollback step. STAGING_ROLLBACK_WEBHOOK_URL
-        # is configured by the deploy operator alongside the staging
-        # URL secrets; if unset, the step still runs so the failure is
-        # loud (and on-call gets paged via the bare CI red).
-        if: failure() && steps.gate.outputs.skip != 'true'
+        # Mirrors the prod-rollback step. Scope to ONLY a smoke-step
+        # failure (not earlier tooling failure) so a flaky CI runner
+        # doesn't revert a healthy staging deploy.
+        if: always() && steps.smoke.outcome == 'failure'
         run: |
           if [ -z "$STAGING_ROLLBACK_WEBHOOK_URL" ]; then
             echo "::error ::staging smoke failed and STAGING_ROLLBACK_WEBHOOK_URL is unset — manual rollback required."

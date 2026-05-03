@@ -73,15 +73,27 @@ must return 200 within 30 s of deploy.
 
 ## 3. Custom domains & TLS
 
+This task (#22) gates only the surfaces that ship in v1: the apex
+landing, the authenticated dashboard, and the API. The buyer portal
+and admin back-office are owned by Tasks #20 and #21 respectively;
+their custom-domain rows are listed here as forward-looking
+checkboxes that those tasks must tick before THEIR launch.
+
+### Required for v1 cutover
+
 - [ ] Apex (`anti-platform.example`) → landing (`artifacts/anti-platform`)
 - [ ] `app.anti-platform.example` → dashboard (`artifacts/dashboard`)
-- [ ] `buyer.anti-platform.example` → buyer portal *(deferred to Task #20)*
-- [ ] `admin.anti-platform.example` → admin back-office, IP-allow-listed
-  to on-call NAT *(deferred to Task #21)*
+- [ ] `api.anti-platform.example` → API server
 - [ ] `www.anti-platform.example` → 301 to apex
-- [ ] HTTPS auto-provisioned (LetsEncrypt via Replit) for every host
+- [ ] HTTPS auto-provisioned (LetsEncrypt via Replit) for every host above
 - [ ] HSTS header present on every response (`max-age=31536000;
   includeSubDomains`)
+
+### Forward-looking (NOT v1 blockers — owned by other tasks)
+
+- [ ] `buyer.anti-platform.example` → buyer portal *(Task #20 will tick)*
+- [ ] `admin.anti-platform.example` → admin back-office, IP-allow-listed
+  to on-call NAT *(Task #21 will tick)*
 
 ## 4. Legal & compliance
 
@@ -94,10 +106,20 @@ must return 200 within 30 s of deploy.
 
 - [ ] Sentry receives a test error from production (`POST /api/_sentry-test`
   during launch window only; remove the route after verification).
-- [ ] Sentry release tag matches `/api/version`'s SHA.
+- [ ] Sentry release tag matches `/api/version`'s SHA. Implementation:
+  `lib/sentry.ts` reads `getRelease().sha`; `/api/version` reads from
+  the same source. The drift gate test
+  (`tests/contract/launch-checklist.test.ts`) catches future drift.
 - [ ] Pino JSON logs visible in the configured aggregator within 60 s.
-- [ ] Status page (`status.anti-platform.example`) is reading the
-  `/api/readyz` endpoint and is currently green.
+  Implementation: `lib/logger.ts` multistream POSTs NDJSON to
+  `LOG_DESTINATION_URL` when set; verified by tailing the aggregator
+  for 5 minutes after cutover.
+- [ ] Status page (`status.anti-platform.example`) is configured to
+  poll `https://api.anti-platform.example/api/readyz` every 60 s and
+  alert on any non-200 response. The status page tooling itself
+  (Better Stack / Statuspage.io / etc.) is operator-chosen and not
+  configured in-repo; the gate here is "the polling is wired and
+  shows green at cutover time".
 
 ## 6. Tests & safety nets
 
