@@ -13,8 +13,11 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   req.log?.error({ err, reqId }, "Unhandled error in request");
 
   // Send to Sentry with request context (if Sentry is configured).
+  // userId is attached to Sentry's user.id field when known so on-call can
+  // pivot from an event to the affected principal without leaking PII.
   captureError(err, {
-    requestId: reqId,
+    userId: req.userId,
+    requestId: typeof reqId === "string" ? reqId : undefined,
     method: req.method,
     path: req.path,
   });

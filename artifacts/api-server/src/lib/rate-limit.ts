@@ -25,6 +25,26 @@ const ipOf = (req: Request): string => {
 };
 
 /**
+ * Build a bucket key that prefers the authenticated user id when present
+ * and falls back to client IP otherwise. Using user-scoped keys for
+ * identified callers prevents shared-IP/NAT/botnet abuse from one
+ * principal exhausting another principal's quota — and is required for
+ * any meaningful per-user protection on mutating routes.
+ *
+ * Precedence is deterministic: USER beats IP. When the request has
+ * `req.userId` populated by attachCurrentUserMiddleware, we key on it.
+ * Otherwise we fall back to the IP-derived key. The resulting bucket
+ * scopes are namespaced by `name` so per-route limits don't collide.
+ */
+export const userOrIpKey =
+  (name: string) =>
+  (req: Request): string => {
+    const uid = (req as Request & { userId?: string }).userId;
+    if (uid) return `${name}:user:${uid}`;
+    return `${name}:ip:${ipOf(req)}`;
+  };
+
+/**
  * Compute the start of the fixed window the given timestamp falls into.
  * Aligning to wall-clock buckets keeps the math simple and lets us cap
  * counter rows per key.

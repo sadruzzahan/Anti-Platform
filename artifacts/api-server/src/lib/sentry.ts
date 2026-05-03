@@ -68,9 +68,23 @@ export function attachSentryToApp(app: Express) {
   Sentry.setupExpressErrorHandler(app);
 }
 
-export function captureError(err: unknown, context?: Record<string, unknown>) {
+export function captureError(
+  err: unknown,
+  context?: Record<string, unknown> & { userId?: string },
+) {
   if (!initialized) return;
-  Sentry.captureException(err, context ? { extra: context } : undefined);
+  // Pull userId out of context so it is attached to Sentry's `user` field
+  // rather than buried in `extra`. Sentry's PII scrubbing in beforeSend
+  // already drops auth/cookie headers; user.id is a non-PII opaque uuid in
+  // this app, so attaching it is safe and aids debugging.
+  const userId = context?.userId;
+  const extra = context ? { ...context } : undefined;
+  if (extra && "userId" in extra) delete extra.userId;
+  Sentry.withScope((scope) => {
+    if (userId) scope.setUser({ id: userId });
+    if (extra && Object.keys(extra).length > 0) scope.setExtras(extra);
+    Sentry.captureException(err);
+  });
 }
 
 export async function flushSentry(timeoutMs = 2000): Promise<void> {

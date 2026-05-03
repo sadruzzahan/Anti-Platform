@@ -12,6 +12,7 @@ import { requestIdMiddleware, genReqId } from "./lib/request-id";
 import { shutdownGuardMiddleware } from "./lib/shutdown";
 import { attachSentryToApp } from "./lib/sentry";
 import { mutationRateLimit } from "./lib/rate-limits-config";
+import { attachCurrentUserMiddleware } from "./middlewares/current-user";
 // Re-exported below for index.ts to install AFTER initSentry has run.
 void attachSentryToApp;
 
@@ -73,6 +74,21 @@ app.use(
 const bodyLimit = env().BODY_LIMIT;
 app.use(express.json({ limit: bodyLimit }));
 app.use(express.urlencoded({ extended: true, limit: bodyLimit }));
+
+// Resolve the current user (best-effort) BEFORE the rate limiter so the
+// limiter's keyFn can prefer user-scoped buckets over IP-scoped ones.
+// Skipped on health/version endpoints to avoid an avoidable DB hop on
+// every readiness probe.
+app.use((req, res, next) => {
+  if (
+    req.path === "/api/healthz" ||
+    req.path === "/api/readyz" ||
+    req.path === "/api/version"
+  ) {
+    return next();
+  }
+  attachCurrentUserMiddleware()(req, res, next);
+});
 
 // Default rate limit on every mutating method, applied AFTER body parsing
 // so we don't burn CPU on rejected requests' bodies (already capped above).
