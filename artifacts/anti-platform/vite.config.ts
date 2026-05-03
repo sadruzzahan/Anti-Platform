@@ -94,6 +94,14 @@ export default defineConfig(async ({ command }) => {
       fs: {
         strict: true,
       },
+      // Opt-in proxy used by Playwright e2e (E2E_API_PROXY=http://...).
+      // The deployed app fronts api-server via the artifact router on the
+      // same origin, so production has no proxy. In e2e we boot all three
+      // services on different localhost ports and need the frontend's
+      // /api/* calls forwarded to the real api-server.
+      proxy: process.env.E2E_API_PROXY
+        ? { "/api": { target: process.env.E2E_API_PROXY, changeOrigin: true } }
+        : undefined,
     },
     preview: {
       port,

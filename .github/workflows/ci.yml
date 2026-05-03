@@ -4,36 +4,105 @@ on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
+
+env:
+  PNPM_VERSION: "10.26.1"
+  NODE_VERSION: "24"
 
 jobs:
-  audit-and-build:
-    name: Audit & build
+  static:
+    name: Static checks (typecheck + dead-code + audit)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-
     steps:
       - uses: actions/checkout@v4
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: "${{ env.PNPM_VERSION }}" }
+      - uses: actions/setup-node@v4
         with:
-          run_install: false
+          node-version: "${{ env.NODE_VERSION }}"
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run typecheck
+      - run: pnpm run lint:dead
+      - run: pnpm run audit:prod
 
-      - name: Set up Node
-        uses: actions/setup-node@v4
+  test:
+    name: Unit + integration + contract tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: anti_platform_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci -d anti_platform_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://ci:ci@localhost:5432/anti_platform_test
+      DATA_ENCRYPTION_KEY: GXSikwgYQgaa1fuUEhFJOs3IX+w5KfRrmkRBqCh0rj8=
+      RATE_LIMIT_DISABLED: "true"
+      LOG_LEVEL: silent
+      WEB_ORIGINS: http://localhost
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: "${{ env.PNPM_VERSION }}" }
+      - uses: actions/setup-node@v4
         with:
-          node-version: 24
-          cache: pnpm
+          node-version: "${{ env.NODE_VERSION }}"
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
+      # Run schema migrations against the CI DB before tests.
+      - run: pnpm --filter @workspace/db run migrate
+      - run: pnpm test
+      - run: pnpm --filter @workspace/api-server run test:coverage
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: api-server-coverage
+          path: artifacts/api-server/coverage
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Typecheck
-        run: pnpm run typecheck
-
-      # `pnpm audit --prod` fails the build on any moderate+ vulnerability.
-      # Escalation: if a CVE has no fix yet, downgrade to --audit-level=high
-      # in this job ONLY after filing a tracking issue and adding the CVE
-      # number to docs/security/advisories.md with an owner + ETA.
-      - name: Dependency audit
-        run: pnpm audit --prod --audit-level=moderate
+  e2e:
+    name: Playwright e2e
+    runs-on: ubuntu-latest
+    needs: [test]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: anti_platform_e2e
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci -d anti_platform_e2e"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://ci:ci@localhost:5432/anti_platform_e2e
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: "${{ env.PNPM_VERSION }}" }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "${{ env.NODE_VERSION }}"
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @workspace/db run migrate
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report
+          path: playwright-report

@@ -10,8 +10,8 @@
   ],
   "workspaces": {
     ".": {
-      "entry": [],
-      "project": [],
+      "entry": ["e2e/**/*.spec.ts"],
+      "project": ["e2e/**/*.ts"],
       "ignoreDependencies": ["tsx", "prettier"]
     },
     "artifacts/anti-platform": {
@@ -19,17 +19,20 @@
       "project": ["src/**/*.{ts,tsx}", "vite-plugins/**/*.ts"],
       "ignoreDependencies": [
         "@radix-ui/react-dialog",
+        "@radix-ui/react-separator",
+        "@radix-ui/react-toggle",
         "@tailwindcss/typography",
         "tailwindcss",
         "tw-animate-css"
       ]
     },
     "artifacts/dashboard": {
-      "project": ["src/**/*.{ts,tsx}"]
+      "project": ["src/**/*.{ts,tsx}"],
+      "ignoreDependencies": ["@radix-ui/react-separator", "@radix-ui/react-toggle"]
     },
     "artifacts/api-server": {
-      "entry": ["src/index.ts"],
-      "project": ["src/**/*.ts"]
+      "entry": ["src/index.ts", "tests/**/*.test.ts"],
+      "project": ["src/**/*.ts", "tests/**/*.ts"]
     },
     "lib/api-client-react": {
       "project": ["src/**/*.{ts,tsx}"]

@@ -81,6 +81,10 @@ export default defineConfig(async ({ command }) => {
       fs: {
         strict: true,
       },
+      // See artifacts/anti-platform/vite.config.ts for rationale.
+      proxy: process.env.E2E_API_PROXY
+        ? { "/api": { target: process.env.E2E_API_PROXY, changeOrigin: true } }
+        : undefined,
     },
     preview: {
       port,
