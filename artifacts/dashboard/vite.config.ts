@@ -10,20 +10,20 @@ import runtimeErrorOverlay from "@replit/vite-plugin-runtime-error-modal";
  * is happy with sensible defaults so CI doesn't have to know dev port pinning.
  */
 function resolveEnv(command: "build" | "serve") {
+  const isDev =
+    command === "serve" &&
+    process.env.NODE_ENV !== "production" &&
+    process.env.npm_lifecycle_event === "dev";
   const rawPort = process.env.PORT;
-  const basePath = process.env.BASE_PATH ?? (command === "build" ? "/app/" : undefined);
+  const basePath = process.env.BASE_PATH ?? (isDev ? undefined : "/app/");
 
   if (!basePath) {
-    throw new Error(
-      "BASE_PATH environment variable is required for `vite dev` / `vite preview`.",
-    );
+    throw new Error("BASE_PATH environment variable is required for `vite dev`.");
   }
 
   if (!rawPort) {
-    if (command === "build") return { port: 0, basePath };
-    throw new Error(
-      "PORT environment variable is required for `vite dev` / `vite preview`.",
-    );
+    if (!isDev) return { port: 4173, basePath };
+    throw new Error("PORT environment variable is required for `vite dev`.");
   }
 
   const port = Number(rawPort);

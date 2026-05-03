@@ -8,31 +8,30 @@ import { sitemapPlugin } from "./vite-plugins/sitemap";
 /*
  * Resolve PORT and BASE_PATH with command-aware fallbacks.
  *
- * `dev` and `serve` (preview) absolutely need real values: in development the
- * artifact host pins a specific port per artifact, and basing the dev server
- * at the wrong path silently breaks the iframe preview. So those commands
- * still fail fast if the env is missing.
- *
- * `build`, however, just emits static files. CI shouldn't have to know our
- * dev port assignment, and the production deploy ignores the dev server
- * config entirely. There we fall back to the artifact's mounted base ("/")
- * and a placeholder port that is never actually bound.
+ * Only `vite dev` truly needs real values — the artifact host pins a
+ * specific port per artifact and the iframe preview silently breaks if the
+ * base path is wrong. `build` and `preview` (serve without dev HMR) emit or
+ * serve static files where a sensible default ("/" base, ephemeral port) is
+ * fine and lets CI / Knip load the config without env vars set.
  */
 function resolveEnv(command: "build" | "serve") {
+  // Only the actual `pnpm dev` / `vite dev` invocation needs strict env.
+  // Static config loaders (knip, IDE tools) and `vite build` / `preview`
+  // get safe defaults.
+  const isDev =
+    command === "serve" &&
+    process.env.NODE_ENV !== "production" &&
+    process.env.npm_lifecycle_event === "dev";
   const rawPort = process.env.PORT;
-  const basePath = process.env.BASE_PATH ?? (command === "build" ? "/" : undefined);
+  const basePath = process.env.BASE_PATH ?? (isDev ? undefined : "/");
 
   if (!basePath) {
-    throw new Error(
-      "BASE_PATH environment variable is required for `vite dev` / `vite preview`.",
-    );
+    throw new Error("BASE_PATH environment variable is required for `vite dev`.");
   }
 
   if (!rawPort) {
-    if (command === "build") return { port: 0, basePath };
-    throw new Error(
-      "PORT environment variable is required for `vite dev` / `vite preview`.",
-    );
+    if (!isDev) return { port: 4173, basePath };
+    throw new Error("PORT environment variable is required for `vite dev`.");
   }
 
   const port = Number(rawPort);
