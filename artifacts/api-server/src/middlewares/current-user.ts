@@ -21,12 +21,17 @@ declare global {
  * Resolve the current (demo) user id and attach it to req as `req.userId`.
  *
  * Best-effort: any failure is logged at debug and silently swallowed so an
- * outage of user resolution cannot prevent requests from being served. The
- * downstream rate limiter uses `req.userId` when present and falls back to
- * IP otherwise — see `userOrIpKey` in lib/rate-limit.ts.
+ * outage of user resolution cannot prevent requests from being served.
  *
- * Mounted globally in app.ts BEFORE the mutation rate limiter so
- * authenticated abuse from shared IPs (NAT, botnets) is keyed per user.
+ * NOT mounted globally — there is no real authentication in this build,
+ * and assigning the same demo user id to every request would collapse
+ * every caller into a single shared rate-limit bucket (see the comment
+ * in app.ts). When a real auth middleware lands it should populate
+ * `req.userId` from the verified session/JWT, and the dual-key behavior
+ * in `userOrIpKey` (lib/rate-limit.ts) takes effect automatically.
+ *
+ * This middleware is kept as a documented helper for routes that ever
+ * legitimately need a per-demo-user scope and accept the implication.
  */
 export function attachCurrentUserMiddleware() {
   return async (req: Request, _res: Response, next: NextFunction) => {

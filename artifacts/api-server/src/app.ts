@@ -12,7 +12,6 @@ import { requestIdMiddleware, genReqId } from "./lib/request-id";
 import { shutdownGuardMiddleware } from "./lib/shutdown";
 import { attachSentryToApp } from "./lib/sentry";
 import { mutationRateLimit } from "./lib/rate-limits-config";
-import { attachCurrentUserMiddleware } from "./middlewares/current-user";
 // Re-exported below for index.ts to install AFTER initSentry has run.
 void attachSentryToApp;
 
@@ -75,20 +74,16 @@ const bodyLimit = env().BODY_LIMIT;
 app.use(express.json({ limit: bodyLimit }));
 app.use(express.urlencoded({ extended: true, limit: bodyLimit }));
 
-// Resolve the current user (best-effort) BEFORE the rate limiter so the
-// limiter's keyFn can prefer user-scoped buckets over IP-scoped ones.
-// Skipped on health/version endpoints to avoid an avoidable DB hop on
-// every readiness probe.
-app.use((req, res, next) => {
-  if (
-    req.path === "/api/healthz" ||
-    req.path === "/api/readyz" ||
-    req.path === "/api/version"
-  ) {
-    return next();
-  }
-  attachCurrentUserMiddleware()(req, res, next);
-});
+// NOTE on rate-limit keying:
+// The limiter's `userOrIpKey()` prefers `req.userId` when set and falls back
+// to IP. We deliberately do NOT populate `req.userId` from the demo-user
+// resolver here — there is no real authenticated principal in this build,
+// so attaching the same demo id to every request would collapse every
+// caller into a single shared bucket and let one actor throttle everyone
+// (especially severe on /waitlist at 5/min). Once a real auth middleware
+// lands it should set `req.userId` from the verified session/JWT, and the
+// dual-key behavior takes effect automatically without further changes.
+// Until then, all unauthenticated traffic is correctly keyed by IP.
 
 // Default rate limit on every mutating method, applied AFTER body parsing
 // so we don't burn CPU on rejected requests' bodies (already capped above).
