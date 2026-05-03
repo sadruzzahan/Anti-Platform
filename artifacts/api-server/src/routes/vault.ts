@@ -21,6 +21,10 @@ import {
   SUPPORTED_PROVIDERS,
   SupportedProvider,
 } from "../lib/integrations";
+import { integrationsProbeRateLimit } from "../lib/rate-limits-config";
+
+const reqIdOf = (r: { id?: unknown }): string | undefined =>
+  typeof r.id === "string" ? r.id : undefined;
 
 const router: IRouter = Router();
 const idParam = z.object({ id: z.string().uuid() });
@@ -133,7 +137,10 @@ router.delete("/vault/connections/:id", async (req, res) => {
 
   let revocation: Awaited<ReturnType<typeof revokeProviderGrant>> | null = null;
   if (conn.provider) {
-    revocation = await revokeProviderGrant(conn.provider as SupportedProvider);
+    revocation = await revokeProviderGrant(
+      conn.provider as SupportedProvider,
+      reqIdOf(req),
+    );
   }
 
   await db
@@ -179,17 +186,22 @@ router.get("/vault/activity", async (req, res) => {
   return res.json(rows);
 });
 
-router.get("/vault/integrations", async (_req, res) => {
-  const results = await Promise.all(
-    SUPPORTED_PROVIDERS.map(async (provider) => ({
-      provider,
-      platform: PROVIDER_TO_PLATFORM[provider],
-      displayName: PROVIDER_DISPLAY[provider],
-      available: await isProviderAvailable(provider),
-    })),
-  );
-  return res.json(results);
-});
+router.get(
+  "/vault/integrations",
+  integrationsProbeRateLimit,
+  async (req, res) => {
+    const reqId = reqIdOf(req);
+    const results = await Promise.all(
+      SUPPORTED_PROVIDERS.map(async (provider) => ({
+        provider,
+        platform: PROVIDER_TO_PLATFORM[provider],
+        displayName: PROVIDER_DISPLAY[provider],
+        available: await isProviderAvailable(provider, reqId),
+      })),
+    );
+    return res.json(results);
+  },
+);
 
 router.post("/vault/integrations/:provider/connect", async (req, res) => {
   const p = providerParam.safeParse(req.params);
@@ -200,7 +212,7 @@ router.post("/vault/integrations/:provider/connect", async (req, res) => {
 
   let profile;
   try {
-    profile = await fetchProviderProfile(provider);
+    profile = await fetchProviderProfile(provider, reqIdOf(req));
   } catch (err) {
     return res.status(503).json({
       error: `Could not reach ${PROVIDER_DISPLAY[provider]}. Make sure the integration is connected in Replit. (${(err as Error).message})`,
@@ -282,7 +294,10 @@ router.post("/vault/connections/:id/sync", async (req, res) => {
 
   let profile;
   try {
-    profile = await fetchProviderProfile(conn.provider as SupportedProvider);
+    profile = await fetchProviderProfile(
+      conn.provider as SupportedProvider,
+      reqIdOf(req),
+    );
   } catch (err) {
     return res.status(503).json({
       error: `Sync failed: ${(err as Error).message}`,

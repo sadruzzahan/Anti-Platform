@@ -29,4 +29,8 @@ PORT = "8080"
 NODE_ENV = "production"
 
 [services.production.health.startup]
-path = "/api/healthz"
+# Deploy router gates traffic to a new instance on this readiness probe.
+# /api/readyz verifies DB connectivity (hard) and probes connector proxies
+# (soft) with strict per-check timeouts and an overall budget — see
+# artifacts/api-server/src/routes/health.ts.
+path = "/api/readyz"

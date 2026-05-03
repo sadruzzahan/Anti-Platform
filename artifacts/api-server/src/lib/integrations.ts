@@ -63,16 +63,21 @@ const CACHE_TTL_MS = 30_000;
 
 export async function isProviderAvailable(
   provider: SupportedProvider,
+  reqId?: string,
 ): Promise<boolean> {
   const cached = availabilityCache.get(provider);
   if (cached && cached.expiresAt > Date.now()) return cached.value;
 
+  const headers: Record<string, string> = reqId
+    ? { "x-request-id": reqId }
+    : {};
   const names = CONNECTOR_NAMES[provider];
   let available = false;
   for (const name of names) {
     try {
       const res = await connectors.proxy(name, PROBE_PATH[provider], {
         method: "GET",
+        headers,
       });
       if (res.status !== 401) {
         await res.text().catch(() => "");
@@ -91,8 +96,45 @@ export async function isProviderAvailable(
   return available;
 }
 
+/**
+ * Probe every supported provider with a strict per-provider timeout.
+ * Used by /readyz so a slow upstream cannot hang the readiness check.
+ *
+ * Returns one entry per provider with `ok: boolean` (cache hits count as ok
+ * if previously available). Never throws — always resolves so the readiness
+ * route can decide whether to fail the response.
+ */
+export async function probeAllProviders(
+  perProbeTimeoutMs = 1500,
+  reqId?: string,
+): Promise<Array<{ provider: SupportedProvider; ok: boolean; error?: string }>> {
+  return Promise.all(
+    SUPPORTED_PROVIDERS.map(async (provider) => {
+      try {
+        const ok = await Promise.race([
+          isProviderAvailable(provider, reqId),
+          new Promise<boolean>((_, reject) =>
+            setTimeout(
+              () => reject(new Error(`probe timeout (${perProbeTimeoutMs}ms)`)),
+              perProbeTimeoutMs,
+            ),
+          ),
+        ]);
+        return { provider, ok };
+      } catch (err) {
+        return {
+          provider,
+          ok: false,
+          error: err instanceof Error ? err.message : String(err),
+        };
+      }
+    }),
+  );
+}
+
 export async function fetchProviderProfile(
   provider: SupportedProvider,
+  reqId?: string,
 ): Promise<IntegrationProfile> {
   if (provider === "gmail") {
     const labels = await proxyJson<{
@@ -101,7 +143,7 @@ export async function fetchProviderProfile(
         name: string;
         type: "system" | "user";
       }>;
-    }>("google-mail", "/gmail/v1/users/me/labels");
+    }>("google-mail", "/gmail/v1/users/me/labels", reqId);
     const total = labels.labels?.length ?? 0;
     const userLabels =
       labels.labels?.filter((l) => l.type === "user").length ?? 0;
@@ -124,7 +166,7 @@ export async function fetchProviderProfile(
       followers: number;
       following: number;
       public_gists: number;
-    }>("github", "/user");
+    }>("github", "/user", reqId);
     return {
       externalAccountId: String(user.id),
       accountLabel: `@${user.login}`,
@@ -148,13 +190,14 @@ export async function fetchProviderProfile(
       username: string;
       global_name?: string;
       discriminator?: string;
-    }>("discord", "/api/users/@me");
+    }>("discord", "/api/users/@me", reqId);
     let guildCount = 0;
     let connectionsCount = 0;
     try {
       const guilds = await proxyJson<Array<{ id: string }>>(
         "discord",
         "/api/users/@me/guilds",
+        reqId,
       );
       guildCount = guilds.length;
     } catch {}
@@ -162,6 +205,7 @@ export async function fetchProviderProfile(
       const conns = await proxyJson<Array<{ id: string }>>(
         "discord",
         "/api/users/@me/connections",
+        reqId,
       );
       connectionsCount = conns.length;
     } catch {}
@@ -214,6 +258,7 @@ const REPLIT_CONNECTIONS_URL = "https://replit.com/account#connections";
  */
 export async function revokeProviderGrant(
   provider: SupportedProvider,
+  reqId?: string,
 ): Promise<RevocationStatus> {
   if (provider === "gmail") {
     try {
@@ -227,11 +272,15 @@ export async function revokeProviderGrant(
           reason: "No active access token to revoke.",
         };
       }
+      const fetchHeaders: Record<string, string> = {
+        "Content-Type": "application/x-www-form-urlencoded",
+      };
+      if (reqId) fetchHeaders["x-request-id"] = reqId;
       const res = await fetch(
         `https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(token)}`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          headers: fetchHeaders,
         },
       );
       if (res.ok) {
