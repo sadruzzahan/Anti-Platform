@@ -109,11 +109,22 @@ router.get("/readyz", async (req, res) => {
 
 /**
  * Build/version info. Useful for support — "what version is staging on?".
+ *
+ * Surfaces the release metadata baked into the build: version (semver-ish
+ * tag or short sha), git sha, build timestamp, and node env. The build
+ * script (`build.mjs`) writes these via env vars at compile time:
+ *  - RELEASE_VERSION  ← `git describe --tags --always` or CI tag
+ *  - RELEASE_SHA      ← `git rev-parse HEAD`
+ *  - RELEASE_BUILT_AT ← ISO-8601 build timestamp
+ * Missing values surface as "unknown" rather than empty so support can
+ * spot a broken-build deploy at a glance.
  */
 router.get("/version", (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
   res.json({
     release: process.env.RELEASE_VERSION ?? "unknown",
+    sha: process.env.RELEASE_SHA ?? "unknown",
+    builtAt: process.env.RELEASE_BUILT_AT ?? "unknown",
     nodeEnv: process.env.NODE_ENV ?? "development",
   });
 });

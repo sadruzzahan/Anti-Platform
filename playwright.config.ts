@@ -42,6 +42,21 @@ export default defineConfig({
         baseURL: `http://127.0.0.1:${DASH_PORT}`,
       },
     },
+    {
+      // Post-deploy smoke. Run via `pnpm smoke` against any base URL —
+      // typically the freshly-deployed staging or prod environment. Do
+      // NOT include in the default e2e run; the deploy pipeline
+      // invokes it explicitly with `--project=smoke`.
+      name: "smoke",
+      testMatch: /smoke\.spec\.ts/,
+      use: {
+        ...devices["Desktop Chrome"],
+        baseURL:
+          process.env.SMOKE_DASHBOARD_URL ??
+          process.env.SMOKE_BASE_URL ??
+          `http://127.0.0.1:${DASH_PORT}`,
+      },
+    },
   ],
   webServer: [
     {

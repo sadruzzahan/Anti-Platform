@@ -1,0 +1,91 @@
+# Launch Checklist — Anti-Platform Production
+
+Every line in this checklist is **merge-blocking** for the launch PR. Sign
+off in the launch PR description by ticking the box and naming who
+verified it. Anything skipped requires an explicit risk-accept comment
+from on-call lead.
+
+> Source of truth. Other runbooks reference this file by name; if you
+> rename it, grep the repo first.
+
+---
+
+## 1. Code & build
+
+- [ ] CI is green on `main` for the SHA being deployed
+  (typecheck + lint:dead + test + e2e + audit:prod).
+- [ ] `pnpm run build` produces `artifacts/api-server/dist/release.json`
+  with non-`unknown` `version`, `sha`, `builtAt`.
+- [ ] `GET /api/version` against staging returns the same SHA as the
+  deployed git commit.
+
+## 2. Required production secrets
+
+The boot-time validator in `artifacts/api-server/src/lib/env.ts`
+fails fast if any of these are missing in production. Update **both**
+this list and the validator together — they share a single contract.
+
+| Secret | Purpose | Set in |
+|---|---|---|
+| `DATABASE_URL` | Postgres connection string | Replit deploy secrets |
+| `DATA_ENCRYPTION_KEY` | AES-GCM key for vault payloads (base64, 32 bytes) | Replit deploy secrets |
+| `WEB_ORIGINS` | Comma-sep list of allowed CORS origins (apex + dashboard + buyer + admin) | Replit deploy secrets |
+| `SENTRY_DSN` | Production Sentry project DSN | Replit deploy secrets |
+| `RELEASE_VERSION` | Semver tag or short SHA, surfaced via `/api/version` | Build pipeline (CI) |
+| `RELEASE_SHA` | Full git SHA, used for Sentry release tagging | Build pipeline (CI) |
+| `LOG_DESTINATION_URL` *(optional)* | HTTPS endpoint for shipped pino logs | Replit deploy secrets |
+| `LOG_DESTINATION_TOKEN` *(required if URL set)* | Bearer token for log shipper | Replit deploy secrets |
+| `STRIPE_SECRET_KEY` *(when wallet ships)* | Stripe Connect server-side key | Replit deploy secrets |
+| `STRIPE_WEBHOOK_SECRET` *(when wallet ships)* | Webhook-signature secret | Replit deploy secrets |
+
+**Verification:** `curl https://api.anti-platform.example/api/healthz`
+must return 200 within 30 s of deploy.
+
+## 3. Custom domains & TLS
+
+- [ ] Apex (`anti-platform.example`) → landing (`artifacts/anti-platform`)
+- [ ] `app.anti-platform.example` → dashboard (`artifacts/dashboard`)
+- [ ] `buyer.anti-platform.example` → buyer portal *(deferred to Task #20)*
+- [ ] `admin.anti-platform.example` → admin back-office, IP-allow-listed
+  to on-call NAT *(deferred to Task #21)*
+- [ ] `www.anti-platform.example` → 301 to apex
+- [ ] HTTPS auto-provisioned (LetsEncrypt via Replit) for every host
+- [ ] HSTS header present on every response (`max-age=31536000;
+  includeSubDomains`)
+
+## 4. Legal & compliance
+
+- [ ] `/legal/terms` reachable on the landing
+- [ ] `/legal/privacy` reachable on the landing
+- [ ] ToS-acceptance flag stored on the user record at signup
+- [ ] DPA template attached to every signed buyer contract *(Task #20)*
+
+## 5. Observability
+
+- [ ] Sentry receives a test error from production (`POST /api/_sentry-test`
+  during launch window only; remove the route after verification).
+- [ ] Sentry release tag matches `/api/version`'s SHA.
+- [ ] Pino JSON logs visible in the configured aggregator within 60 s.
+- [ ] Status page (`status.anti-platform.example`) is reading the
+  `/api/readyz` endpoint and is currently green.
+
+## 6. Tests & safety nets
+
+- [ ] `pnpm test` green on launch SHA.
+- [ ] `pnpm test:e2e` green against **staging** within the last 24 h.
+- [ ] `pnpm smoke:staging` green within the last hour.
+- [ ] Manual smoke of every revenue flow: waitlist signup, vault connect,
+  attention rule create, marketplace listing create, payout connect.
+- [ ] DB backup taken within the last 24 h and verified by a test
+  restore on staging (see `db-restore.md`).
+
+## 7. Post-deploy
+
+- [ ] `pnpm smoke:prod` green within 5 minutes of cutover.
+- [ ] Sentry error rate < 1 % over the 30-minute soak window.
+- [ ] On-call lead names the rollback SHA in the launch PR.
+
+---
+
+If any box is unchecked at deploy time, **do not cut over**. Either fix
+the gap or open an explicit risk-accept comment from on-call lead.

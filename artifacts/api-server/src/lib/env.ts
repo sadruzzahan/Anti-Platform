@@ -27,6 +27,15 @@ const EnvSchema = z.object({
 
   SENTRY_DSN: z.string().url().optional().or(z.literal("").transform(() => undefined)),
   RELEASE_VERSION: z.string().optional(),
+  RELEASE_SHA: z.string().optional(),
+  RELEASE_BUILT_AT: z.string().optional(),
+
+  // Optional log-shipping endpoint (Better Stack / Logtail / Vector). When
+  // set, lib/logger.ts forwards JSON-line logs to this HTTPS endpoint with
+  // LOG_DESTINATION_TOKEN as a Bearer token. Boot fails if URL is set but
+  // token is missing — silent log loss is far worse than a noisy boot.
+  LOG_DESTINATION_URL: z.string().url().optional().or(z.literal("").transform(() => undefined)),
+  LOG_DESTINATION_TOKEN: z.string().optional(),
 
   RATE_LIMIT_DISABLED: z
     .enum(["true", "false"])
@@ -71,6 +80,34 @@ export function loadEnv(): Env {
   if (isProd && originsList.length === 0) {
     throw new Error(
       "WEB_ORIGINS must contain at least one origin in production (comma-separated list).",
+    );
+  }
+
+  // Production secrets audit — fail fast if any merge-blocking var is
+  // missing. Each required secret here MUST also be listed in
+  // docs/runbooks/launch-checklist.md so the runbook stays in sync.
+  if (isProd) {
+    const requiredProdSecrets: Array<[string, string | undefined]> = [
+      ["DATA_ENCRYPTION_KEY", process.env.DATA_ENCRYPTION_KEY],
+      ["SENTRY_DSN", data.SENTRY_DSN],
+      ["RELEASE_VERSION", data.RELEASE_VERSION],
+    ];
+    const missing = requiredProdSecrets
+      .filter(([, v]) => !v || v.length === 0)
+      .map(([k]) => k);
+    if (missing.length > 0) {
+      throw new Error(
+        `Missing required production secrets: ${missing.join(", ")}. ` +
+          `See docs/runbooks/launch-checklist.md for the full list.`,
+      );
+    }
+  }
+
+  // If a log destination URL is set we MUST have a token — silent log
+  // loss in production is a worse failure mode than a noisy boot.
+  if (data.LOG_DESTINATION_URL && !data.LOG_DESTINATION_TOKEN) {
+    throw new Error(
+      "LOG_DESTINATION_URL is set but LOG_DESTINATION_TOKEN is missing.",
     );
   }
 

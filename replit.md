@@ -47,3 +47,11 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 - CSS-imported Tailwind plugins (`@tailwindcss/typography`, `tw-animate-css`) and Tailwind itself are listed in `ignoreDependencies` for the artifacts that use them, since Knip can't see CSS `@import` / `@plugin` references.
 
 See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details.
+
+## Deployment
+
+- **Target**: Replit autoscale (`.replit` → `[deployment] deploymentTarget = "autoscale"`).
+- **Build metadata**: `artifacts/api-server/build.mjs` writes `dist/release.json` with `{ version, sha, builtAt }` from git or `RELEASE_VERSION` / `RELEASE_SHA` env vars (CI sets these). The same values are surfaced via `GET /api/version` and used as the Sentry release tag.
+- **Boot-time env validator**: `artifacts/api-server/src/lib/env.ts` fails the process with a descriptive error if any merge-blocking secret is missing in production. The merge-blocking list lives in `docs/runbooks/launch-checklist.md` § "Required production secrets" — keep both in sync.
+- **Smoke tests**: `pnpm smoke` runs `e2e/smoke.spec.ts` against any base URL (defaults to local). The deploy pipeline runs `pnpm smoke:staging` after merge-to-main and `pnpm smoke:prod` after promotion; both auto-rollback on failure.
+- **Runbooks**: `docs/runbooks/` — `launch-checklist.md`, `deployment.md`, `on-call.md`, `incident-response.md`, `db-restore.md`, `payouts-incident.md`, `oauth-outage.md`, `pii-leak.md`. The launch checklist is the authoritative pre-cutover gate.

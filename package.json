@@ -11,8 +11,11 @@
     "lint:dead": "knip",
     "test": "pnpm -r --if-present run test",
     "test:coverage": "pnpm -r --if-present run test:coverage",
-    "test:e2e": "playwright test",
-    "test:e2e:install": "playwright install --with-deps chromium"
+    "test:e2e": "playwright test --project=anti-platform --project=dashboard",
+    "test:e2e:install": "playwright install --with-deps chromium",
+    "smoke": "playwright test --project=smoke",
+    "smoke:staging": "SMOKE_BASE_URL=$STAGING_API_URL SMOKE_LANDING_URL=$STAGING_LANDING_URL SMOKE_DASHBOARD_URL=$STAGING_DASHBOARD_URL playwright test --project=smoke",
+    "smoke:prod": "SMOKE_BASE_URL=$PROD_API_URL SMOKE_LANDING_URL=$PROD_LANDING_URL SMOKE_DASHBOARD_URL=$PROD_DASHBOARD_URL playwright test --project=smoke"
   },
   "private": true,
   "pnpm": {

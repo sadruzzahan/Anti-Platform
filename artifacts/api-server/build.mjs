@@ -3,12 +3,43 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build as esbuild } from "esbuild";
 import esbuildPluginPino from "esbuild-plugin-pino";
-import { rm } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
+import { execSync } from "node:child_process";
 
 // Plugins (e.g. 'esbuild-plugin-pino') may use `require` to resolve dependencies
 globalThis.require = createRequire(import.meta.url);
 
 const artifactDir = path.dirname(fileURLToPath(import.meta.url));
+
+/**
+ * Capture release metadata at build time and persist it to dist/release.json.
+ * This is the single source of truth for `/api/version` and Sentry release
+ * tagging. Falls back to env-provided values (CI sets RELEASE_VERSION /
+ * RELEASE_SHA explicitly) before reaching for git, so the build still works
+ * inside containers without a .git checkout.
+ */
+function gatherRelease() {
+  const safeGit = (cmd) => {
+    try {
+      return execSync(cmd, { stdio: ["ignore", "pipe", "ignore"] })
+        .toString()
+        .trim();
+    } catch {
+      return "";
+    }
+  };
+  const sha =
+    process.env.RELEASE_SHA ||
+    process.env.GITHUB_SHA ||
+    safeGit("git rev-parse HEAD") ||
+    "unknown";
+  const version =
+    process.env.RELEASE_VERSION ||
+    safeGit("git describe --tags --always --dirty") ||
+    sha.slice(0, 7);
+  const builtAt = new Date().toISOString();
+  return { version, sha, builtAt };
+}
 
 async function buildAll() {
   const distDir = path.resolve(artifactDir, "dist");
@@ -123,7 +154,21 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);
   });
 }
 
-buildAll().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+buildAll()
+  .then(async () => {
+    const release = gatherRelease();
+    const distDir = path.resolve(artifactDir, "dist");
+    await writeFile(
+      path.join(distDir, "release.json"),
+      JSON.stringify(release, null, 2),
+      "utf8",
+    );
+    // eslint-disable-next-line no-console
+    console.log(
+      `[build] release ${release.version} (${release.sha.slice(0, 7)}) @ ${release.builtAt}`,
+    );
+  })
+  .catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
