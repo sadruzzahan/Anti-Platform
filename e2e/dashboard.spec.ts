@@ -1,22 +1,14 @@
-import { test, expect, request as pwRequest } from "@playwright/test";
+import { test, expect } from "@playwright/test";
+import { ensureDemoUser } from "./helpers/ensure-demo-user";
 
 const API_PORT = Number(process.env.E2E_API_PORT ?? 8080);
 const API_BASE = `http://127.0.0.1:${API_PORT}`;
 
 // Make sure a demo user exists before the dashboard tries to render.
+// `/api/me` returns 503 (not 404) when no demo user is seeded — see
+// helpers/ensure-demo-user.ts for the canonical bootstrap.
 test.beforeAll(async () => {
-  const ctx = await pwRequest.newContext();
-  const me = await ctx.get(`${API_BASE}/api/me`);
-  if (me.status() === 404) {
-    const create = await ctx.post(`${API_BASE}/api/users`, {
-      data: {
-        email: `demo-${Date.now()}@anti-platform.test`,
-        displayName: "E2E Demo",
-      },
-    });
-    expect(create.ok()).toBeTruthy();
-  }
-  await ctx.dispose();
+  await ensureDemoUser("E2E Demo");
 });
 
 test.describe("Dashboard", () => {

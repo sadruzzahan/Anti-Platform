@@ -1,4 +1,5 @@
-import { test, expect, request as pwRequest } from "@playwright/test";
+import { test, expect } from "@playwright/test";
+import { ensureDemoUser } from "./helpers/ensure-demo-user";
 
 /**
  * End-to-end journeys for the four flows the rubric calls out specifically:
@@ -23,17 +24,7 @@ const API_PORT = Number(process.env.E2E_API_PORT ?? 8080);
 const API_BASE = `http://127.0.0.1:${API_PORT}`;
 
 test.beforeAll(async () => {
-  const ctx = await pwRequest.newContext();
-  const me = await ctx.get(`${API_BASE}/api/me`);
-  if (me.status() === 404) {
-    await ctx.post(`${API_BASE}/api/users`, {
-      data: {
-        email: `journeys-${Date.now()}@anti-platform.test`,
-        displayName: "Journeys Demo",
-      },
-    });
-  }
-  await ctx.dispose();
+  await ensureDemoUser("Journeys Demo");
 });
 
 test.describe("Marketplace", () => {
