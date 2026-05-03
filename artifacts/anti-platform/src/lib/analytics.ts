@@ -39,6 +39,8 @@ declare global {
     globalPrivacyControl?: boolean;
   }
   interface Window {
+    /** Legacy Safari/IE exposed DNT here instead of on navigator. */
+    doNotTrack?: string;
     plausible?: (
       eventName: string,
       options?: { props?: Record<string, string | number | boolean> },
@@ -51,10 +53,7 @@ export function hasTrackingOptOutSignal(): boolean {
   if (typeof navigator === "undefined") return false;
   const dnt =
     navigator.doNotTrack === "1" ||
-    // Older Safari exposed window.doNotTrack
-    (typeof window !== "undefined" &&
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (window as any).doNotTrack === "1");
+    (typeof window !== "undefined" && window.doNotTrack === "1");
   return Boolean(dnt || navigator.globalPrivacyControl);
 }
 

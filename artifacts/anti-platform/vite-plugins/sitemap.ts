@@ -1,7 +1,7 @@
-import { writeFileSync, mkdirSync } from "node:fs";
+import { writeFileSync, mkdirSync, readFileSync, existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import type { Plugin } from "vite";
-import { SITE_ROUTES } from "../src/lib/site-routes";
+import { SITE_ROUTES, type SiteRoute } from "../src/lib/site-routes";
 
 /**
  * Build-time emitter for /sitemap.xml and /robots.txt.
@@ -127,10 +127,107 @@ export function sitemapPlugin(options: SitemapPluginOptions = {}): Plugin {
       mkdirSync(dirname(`${outDir}/sitemap.xml`), { recursive: true });
       writeFileSync(`${outDir}/sitemap.xml`, renderSitemap(siteUrl), "utf8");
       writeFileSync(`${outDir}/robots.txt`, renderRobots(siteUrl), "utf8");
+
+      /*
+       * Prerender per-route HTML so crawlers and social-card fetchers see the
+       * correct <title>/description/canonical/OG before any JavaScript runs.
+       * The static file server resolves `/terms/index.html` before falling
+       * back to the SPA rewrite, so users still get the JS-hydrated SPA but
+       * with route-correct head tags on the first byte.
+       */
+      const indexPath = `${outDir}/index.html`;
+      if (existsSync(indexPath)) {
+        const shell = readFileSync(indexPath, "utf8");
+        let prerendered = 0;
+        for (const route of SITE_ROUTES) {
+          if (route.path === "/") continue; // already correct in index.html
+          const html = applyRouteMeta(shell, route, siteUrl);
+          const dir = `${outDir}${route.path}`;
+          mkdirSync(dir, { recursive: true });
+          writeFileSync(`${dir}/index.html`, html, "utf8");
+          prerendered++;
+        }
+        // eslint-disable-next-line no-console
+        console.log(`[sitemap] prerendered ${prerendered} route shells`);
+      }
+
       // eslint-disable-next-line no-console
       console.log(
         `[sitemap] wrote ${SITE_ROUTES.length} entries to ${outDir}/sitemap.xml`,
       );
     },
   };
+}
+
+/**
+ * Apply route-specific metadata to the built index.html shell.
+ *
+ * We use precise regex anchors on the unique attribute pairs (`property=...`,
+ * `name=...`, `rel="canonical"`) emitted by our own template — never on the
+ * inner content. Any tags that don't match are left untouched so unrelated
+ * future additions to index.html keep working without changes here.
+ */
+function applyRouteMeta(
+  html: string,
+  route: SiteRoute,
+  siteUrl: string,
+): string {
+  const base = siteUrl.replace(/\/$/, "");
+  const canonical = `${base}${route.path}`;
+  const ogImage = `${base}/og.png`;
+  const replacements: Array<[RegExp, string]> = [
+    [/<title>[^<]*<\/title>/, `<title>${escapeHtml(route.title)}</title>`],
+    [
+      /<meta name="description" content="[^"]*"\s*\/>/,
+      `<meta name="description" content="${escapeAttr(route.description)}" />`,
+    ],
+    [
+      /<link rel="canonical" href="[^"]*"\s*\/>/,
+      `<link rel="canonical" href="${canonical}" />`,
+    ],
+    [
+      /<meta property="og:title" content="[^"]*"\s*\/>/,
+      `<meta property="og:title" content="${escapeAttr(route.title)}" />`,
+    ],
+    [
+      /<meta property="og:description" content="[^"]*"\s*\/>/,
+      `<meta property="og:description" content="${escapeAttr(route.description)}" />`,
+    ],
+    [
+      /<meta property="og:url" content="[^"]*"\s*\/>/,
+      `<meta property="og:url" content="${canonical}" />`,
+    ],
+    [
+      /<meta property="og:image" content="[^"]*"\s*\/>/,
+      `<meta property="og:image" content="${ogImage}" />`,
+    ],
+    [
+      /<meta name="twitter:title" content="[^"]*"\s*\/>/,
+      `<meta name="twitter:title" content="${escapeAttr(route.title)}" />`,
+    ],
+    [
+      /<meta name="twitter:description" content="[^"]*"\s*\/>/,
+      `<meta name="twitter:description" content="${escapeAttr(route.description)}" />`,
+    ],
+    [
+      /<meta name="twitter:image" content="[^"]*"\s*\/>/,
+      `<meta name="twitter:image" content="${ogImage}" />`,
+    ],
+  ];
+  let out = html;
+  for (const [re, replacement] of replacements) {
+    out = out.replace(re, replacement);
+  }
+  return out;
+}
+
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function escapeAttr(s: string): string {
+  return escapeHtml(s).replace(/"/g, "&quot;");
 }

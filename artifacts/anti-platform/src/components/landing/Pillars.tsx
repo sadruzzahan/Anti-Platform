@@ -88,7 +88,7 @@ export default function Pillars() {
               viewport={{ once: true }}
               transition={{ duration: 1 }}
             >
-              <img src={vaultArt} alt="Vault representation" className="object-cover w-full h-full opacity-80 mix-blend-screen" />
+              <img src={vaultArt} alt="Abstract render of an encrypted personal data vault" loading="lazy" decoding="async" width="800" height="800" className="object-cover w-full h-full opacity-80 mix-blend-screen" />
               <div className="absolute inset-0 border border-primary/20 m-4"></div>
             </motion.div>
             
@@ -99,7 +99,7 @@ export default function Pillars() {
               viewport={{ once: true }}
               transition={{ duration: 1, delay: 0.2 }}
             >
-              <img src={aiAgent} alt="AI Agent representation" className="object-cover w-full h-full opacity-70 mix-blend-screen" />
+              <img src={aiAgent} alt="Abstract render of a personal AI agent operating on the user's behalf" loading="lazy" decoding="async" width="800" height="600" className="object-cover w-full h-full opacity-70 mix-blend-screen" />
               <div className="absolute inset-0 bg-gradient-to-t from-background to-transparent"></div>
               <div className="absolute bottom-6 left-6 right-6">
                 <p className="font-mono text-xs text-primary uppercase tracking-widest">System Status</p>
