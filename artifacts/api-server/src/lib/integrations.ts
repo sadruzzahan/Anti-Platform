@@ -29,6 +29,44 @@ export interface IntegrationProfile {
 
 const connectors = new ReplitConnectors();
 
+/**
+ * `MOCK_PROVIDERS=1` short-circuits the Replit Connectors proxy and returns
+ * deterministic canned profiles. This exists for two scenarios:
+ *
+ *   1. e2e tests (Playwright) drive the real "Connect" button in the
+ *      dashboard UI. Without this flag the OAuth-mock path would require
+ *      live Replit-managed connectors, which CI cannot provision.
+ *   2. Local dev without configured connectors still wants the UI to be
+ *      drivable end-to-end.
+ *
+ * The flag is opt-in and never auto-enabled in production builds — it is
+ * read fresh on each call so a test can flip it per-process via env.
+ */
+function mocksEnabled(): boolean {
+  return process.env.MOCK_PROVIDERS === "1";
+}
+
+const MOCK_PROFILES: Record<SupportedProvider, IntegrationProfile> = {
+  gmail: {
+    externalAccountId: "mock-gmail-12345",
+    accountLabel: "mock@gmail.test",
+    dataPointsCount: 1234,
+    details: { messagesTotal: 1234, threadsTotal: 567, mock: true },
+  },
+  github: {
+    externalAccountId: "mock-github-67890",
+    accountLabel: "@mock-github-user",
+    dataPointsCount: 42,
+    details: { public_repos: 10, followers: 20, following: 12, mock: true },
+  },
+  discord: {
+    externalAccountId: "mock-discord-99999",
+    accountLabel: "@mock-discord",
+    dataPointsCount: 7,
+    details: { username: "mock", guildCount: 5, linkedConnections: 2, mock: true },
+  },
+};
+
 async function proxyJson<T = unknown>(
   connectorName: string,
   path: string,
@@ -65,6 +103,7 @@ export async function isProviderAvailable(
   provider: SupportedProvider,
   reqId?: string,
 ): Promise<boolean> {
+  if (mocksEnabled()) return true;
   const cached = availabilityCache.get(provider);
   if (cached && cached.expiresAt > Date.now()) return cached.value;
 
@@ -136,6 +175,11 @@ export async function fetchProviderProfile(
   provider: SupportedProvider,
   reqId?: string,
 ): Promise<IntegrationProfile> {
+  if (mocksEnabled()) {
+    // Return a deterministic per-provider profile so e2e and local dev can
+    // drive the real "Connect" button end-to-end without live OAuth.
+    return MOCK_PROFILES[provider];
+  }
   if (provider === "gmail") {
     const labels = await proxyJson<{
       labels: Array<{

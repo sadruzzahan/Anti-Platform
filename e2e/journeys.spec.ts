@@ -113,4 +113,41 @@ test.describe("Vault — connect a source", () => {
     const conns = (await list.json()) as Array<{ accountLabel: string }>;
     expect(conns.some((c) => c.accountLabel === "e2e@example.com")).toBe(true);
   });
+
+  /**
+   * OAuth-mock connect — drives the real "Connect" button on a Replit-
+   * managed integration card. The api-server is booted with
+   * `MOCK_PROVIDERS=1` (see playwright.config.ts) so the OAuth call path
+   * returns a deterministic per-provider profile instead of hitting live
+   * Replit Connectors. This exercises the same `/api/vault/integrations/
+   * :provider/connect` route the real product uses.
+   */
+  test("OAuth-mock connect via the GitHub provider card", async ({ page }) => {
+    await page.goto("/app/vault");
+
+    // The GitHub integration card renders a "Connect" button when the
+    // provider is "OAuth ready" (true under MOCK_PROVIDERS=1).
+    const githubCard = page
+      .locator("div")
+      .filter({ hasText: /^GitHub/ })
+      .first();
+    await githubCard.getByRole("button", { name: /^Connect$/i }).click();
+
+    // The mock profile uses the canned "@mock-github-user" account label.
+    await expect(
+      page.getByText(/@mock-github-user|mock-github/i).first(),
+    ).toBeVisible({ timeout: 15_000 });
+
+    const ctx = await page.context().request;
+    const list = await ctx.get(`${API_BASE}/api/vault/connections`);
+    const conns = (await list.json()) as Array<{
+      platform: string;
+      externalAccountId: string | null;
+    }>;
+    expect(
+      conns.some(
+        (c) => c.platform === "github" && c.externalAccountId === "mock-github-67890",
+      ),
+    ).toBe(true);
+  });
 });

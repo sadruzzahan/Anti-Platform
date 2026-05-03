@@ -36,7 +36,7 @@ export default defineConfig({
       name: "dashboard",
       // Match dashboard.spec.ts AND journeys.spec.ts (marketplace, agent,
       // settings, vault) — both run against the dashboard origin.
-      testMatch: /(dashboard|journeys)\.spec\.ts/,
+      testMatch: /(dashboard|journeys|signin)\.spec\.ts/,
       use: {
         ...devices["Desktop Chrome"],
         baseURL: `http://127.0.0.1:${DASH_PORT}`,
@@ -57,6 +57,11 @@ export default defineConfig({
         DATA_ENCRYPTION_KEY: E2E_AES_KEY,
         WEB_ORIGINS: `http://127.0.0.1:${ANTI_PORT},http://127.0.0.1:${DASH_PORT}`,
         DATABASE_URL: process.env.DATABASE_URL ?? "",
+        // OAuth-mock: e2e drives the real "Connect" button in the
+        // dashboard UI. With this flag the api-server returns a
+        // canned per-provider profile so the journey is deterministic
+        // and CI doesn't need live Replit-managed connectors.
+        MOCK_PROVIDERS: "1",
       },
     },
     {

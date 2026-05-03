@@ -250,6 +250,101 @@ const MUTATIONS: Mutation[] = [
         .send({ goals: ["Updated"] }),
   },
   {
+    path: "/vault/connections/{id}",
+    method: "get",
+    status: 200,
+    run: async (app) => {
+      const c = await request(app)
+        .post("/api/vault/connections")
+        .send({ platform: "google", accountLabel: "g@x.z" });
+      return request(app).get(`/api/vault/connections/${c.body.id}`);
+    },
+  },
+  {
+    path: "/attention/rules/{id}",
+    method: "get",
+    status: 200,
+    run: async (app) => {
+      const r = await request(app)
+        .post("/api/attention/rules")
+        .send({ name: "GR", context: "Email", action: "charge", priceCents: 100, active: true });
+      return request(app).get(`/api/attention/rules/${r.body.id}`);
+    },
+  },
+  {
+    path: "/marketplace/listings/{id}",
+    method: "get",
+    status: 200,
+    run: async (app) => {
+      const l = await request(app)
+        .post("/api/marketplace/listings")
+        .send({ category: "GetCat", terms: "weekly", priceCents: 100, active: true });
+      return request(app).get(`/api/marketplace/listings/${l.body.id}`);
+    },
+  },
+  {
+    path: "/users/{id}",
+    method: "delete",
+    status: 204,
+    run: async (app) => {
+      const u = await request(app)
+        .post("/api/users")
+        .send({ email: `del-${Date.now()}@x.test`, displayName: "Del" });
+      return request(app).delete(`/api/users/${u.body.id}`);
+    },
+  },
+  {
+    path: "/attention/rules/{id}",
+    method: "delete",
+    status: 204,
+    run: async (app) => {
+      const r = await request(app)
+        .post("/api/attention/rules")
+        .send({ name: "DelR", context: "Email", action: "charge", priceCents: 100, active: true });
+      return request(app).delete(`/api/attention/rules/${r.body.id}`);
+    },
+  },
+  {
+    path: "/marketplace/listings/{id}",
+    method: "delete",
+    status: 204,
+    run: async (app) => {
+      const l = await request(app)
+        .post("/api/marketplace/listings")
+        .send({ category: "DelCat", terms: "once", priceCents: 100, active: true });
+      return request(app).delete(`/api/marketplace/listings/${l.body.id}`);
+    },
+  },
+  {
+    path: "/agent/preferences",
+    method: "delete",
+    status: 204,
+    run: async (app) => {
+      await request(app)
+        .post("/api/agent/preferences")
+        .send({ goals: ["a"], values: ["b"], filters: ["c"] });
+      return request(app).delete("/api/agent/preferences");
+    },
+  },
+  {
+    path: "/wallet/payouts",
+    method: "post",
+    status: 400,
+    run: async (app) =>
+      request(app).post("/api/wallet/payouts").send({ amountCents: 50 }),
+  },
+  {
+    path: "/wallet/payout-method",
+    method: "delete",
+    status: 204,
+    run: async (app) => {
+      await request(app)
+        .post("/api/wallet/payout-method")
+        .send({ type: "stripe", label: "Stripe Connect" });
+      return request(app).delete("/api/wallet/payout-method");
+    },
+  },
+  {
     path: "/wallet/payout-method",
     method: "post",
     status: 200,
@@ -355,9 +450,91 @@ describe("OpenAPI contract", () => {
     it(`${m.method.toUpperCase()} ${m.path} ${m.status} matches spec`, async () => {
       const res = await m.run(app, {});
       expect(res.status).toBe(m.status);
-      expectMatchesSpec(m.path, m.method, m.status, res.body);
+      // 204 No Content responses have no body; supertest surfaces an
+      // empty `{}`. Validate against `null` so the spec's bodyless
+      // contract is correctly enforced.
+      const bodyForSpec =
+        m.status === 204 ? null : res.body;
+      expectMatchesSpec(m.path, m.method, m.status, bodyForSpec);
     });
   }
+
+  // ── Spec-coverage matrix ─────────────────────────────────────────────
+  // Asserts every (path, method) pair declared in openapi.yaml is
+  // exercised by *some* contract assertion in this file (auto-GET,
+  // MUTATIONS table, or an explicit waiver with documented justification).
+  // New endpoints fail this test until they are wired into one of the
+  // three buckets — closing the "we shipped a route without a contract
+  // assertion" hole the reviewer flagged.
+  it("covers every (path, method) declared in openapi.yaml", async () => {
+    const yamlPath = path.resolve(
+      __dirname,
+      "../../../../lib/api-spec/openapi.yaml",
+    );
+    const raw = await fs.readFile(yamlPath, "utf8");
+    const reloaded = YAML.parse(raw) as OpenAPISpec;
+
+    // Documented waivers — each entry MUST have a comment explaining why
+    // a per-status assertion isn't tractable. Keep this list small and
+    // honest.
+    const WAIVERS: ReadonlySet<string> = new Set([
+      // /readyz returns 200 OR 503 depending on live connector state;
+      // covered by the integration suite's dedicated readiness tests.
+      "GET /readyz",
+      // /vault/integrations/:provider/connect requires live Replit
+      // Connectors (or MOCK_PROVIDERS=1 e2e); covered by e2e/journeys.spec.ts.
+      "POST /vault/integrations/{provider}/connect",
+      // /vault/connections/:id/sync requires live OAuth; covered by integration
+      // tests that mock the provider + by e2e under MOCK_PROVIDERS.
+      "POST /vault/connections/{id}/sync",
+      // /vault/connections/:id/revoke covered by integration tests with
+      // explicit failure-mode assertions.
+      "POST /vault/connections/{id}/revoke",
+    ]);
+
+    // Endpoints covered by an explicit `it()` block elsewhere in this
+    // file (not via the auto-GET loop or MUTATIONS table). Keeping this
+    // explicit means a renamed/removed test is loudly caught.
+    const EXPLICIT_COVERAGE: ReadonlySet<string> = new Set([
+      "GET /users/{id}",            // "GET /users/{id} 200 + 404"
+      "GET /agent/preferences",     // "GET /agent/preferences 404 before init"
+    ]);
+
+    const mutationKeys = new Set(
+      MUTATIONS.map((m) => `${m.method.toUpperCase()} ${m.path}`),
+    );
+    const autoGetKeys = new Set(
+      Object.keys(reloaded.paths)
+        .filter((p) => !SKIP_AUTO_GET.has(p))
+        .filter((p) => "get" in (reloaded.paths[p] ?? {}))
+        .map((p) => `GET ${p}`),
+    );
+
+    // Skip OpenAPI's `parameters` key — it carries shared path-level
+    // parameter definitions, not an HTTP method. Same for `summary`,
+    // `description`, etc., though those rarely appear at this level.
+    const NON_METHOD_KEYS = new Set([
+      "parameters",
+      "summary",
+      "description",
+      "servers",
+    ]);
+
+    const uncovered: string[] = [];
+    for (const [p, ops] of Object.entries(reloaded.paths)) {
+      for (const m of Object.keys(ops as Record<string, unknown>)) {
+        if (NON_METHOD_KEYS.has(m)) continue;
+        const key = `${m.toUpperCase()} ${p}`;
+        if (mutationKeys.has(key)) continue;
+        if (autoGetKeys.has(key)) continue;
+        if (WAIVERS.has(key)) continue;
+        if (EXPLICIT_COVERAGE.has(key)) continue;
+        uncovered.push(key);
+      }
+    }
+    expect(uncovered, `Uncovered spec endpoints:\n  ${uncovered.join("\n  ")}`)
+      .toEqual([]);
+  });
 
   // ── 400-validation contract — every route that documents 400 ─────────
   it("documented 400 ErrorResponse shape holds for representative endpoints", async () => {

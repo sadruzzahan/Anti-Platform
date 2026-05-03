@@ -8,11 +8,17 @@ import { assertEncryptionConfigured, blindIndex, encrypt } from "./encryption";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+// Pre-migrate inspection uses `current_schema()` (the first entry in the
+// session's search_path) instead of a hard-coded 'public'. This keeps
+// production behaviour identical (search_path defaults to public) while
+// letting tests run migrations into an ephemeral per-process schema —
+// otherwise the backfill would falsely detect legacy tables in public
+// while the actual migration runs in the ephemeral schema.
 async function tableExists(table: string): Promise<boolean> {
   const r = await db.execute<{ exists: boolean }>(sql`
     SELECT EXISTS(
       SELECT 1 FROM information_schema.tables
-       WHERE table_schema = 'public' AND table_name = ${table}
+       WHERE table_schema = current_schema() AND table_name = ${table}
     ) AS exists
   `);
   return Boolean(r.rows?.[0]?.exists);
@@ -22,7 +28,7 @@ async function columnExists(table: string, column: string): Promise<boolean> {
   const r = await db.execute<{ exists: boolean }>(sql`
     SELECT EXISTS(
       SELECT 1 FROM information_schema.columns
-       WHERE table_schema = 'public'
+       WHERE table_schema = current_schema()
          AND table_name = ${table}
          AND column_name = ${column}
     ) AS exists
@@ -130,7 +136,21 @@ async function main() {
   // 0003 drops run inside drizzle's single-transaction migration session.
   await preMigrateBackfill();
 
-  await migrate(db, { migrationsFolder });
+  // In tests we run migrations into an ephemeral per-process schema
+  // (see api-server/tests/setup.ts). Drizzle stores its migration journal
+  // in the `drizzle` schema by default — globally — which means the
+  // SECOND ephemeral run sees "all migrations already applied" and
+  // creates zero tables. Scoping `migrationsSchema` to a per-run schema
+  // (passed via TEST_MIGRATIONS_SCHEMA) keeps each ephemeral run fully
+  // self-contained without affecting production behaviour (where the
+  // env var is unset and drizzle uses its default).
+  const migrationsSchema = process.env.TEST_MIGRATIONS_SCHEMA;
+  await migrate(
+    db,
+    migrationsSchema
+      ? { migrationsFolder, migrationsSchema }
+      : { migrationsFolder },
+  );
 
   console.log(`[migrate] complete in ${Date.now() - start}ms`);
 }
