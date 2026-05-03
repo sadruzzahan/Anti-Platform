@@ -2,15 +2,90 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1" />
-    <title>The Anti-Platform</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0a0a0a" />
+    <meta name="color-scheme" content="dark" />
+
+    <!-- Per-route <SEO /> overrides these defaults; everything here is the fallback shown to crawlers and to social previewers that don't execute JS. -->
+    <title>The Anti-Platform — Own your data. Rent your attention.</title>
+    <meta name="description" content="The consent-based replacement for the surveillance internet. Own your data, rent your attention, run your own AI agent." />
+    <meta name="application-name" content="The Anti-Platform" />
+    <meta name="author" content="Anti-Platform Labs" />
+    <meta name="robots" content="index,follow,max-image-preview:large" />
+    <link rel="canonical" href="%VITE_PUBLIC_SITE_URL%/" />
+
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="apple-touch-icon" href="/og.png" />
+
+    <!-- Font preconnect saves ~150ms on first paint over fetching the CSS cold. -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,100..900;1,9..144,100..900&family=Inter:wght@300;400;500;600;700&display=swap" />
+
+    <!-- Open Graph defaults -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="The Anti-Platform" />
+    <meta property="og:title" content="The Anti-Platform — Own your data. Rent your attention." />
+    <meta property="og:description" content="The consent-based replacement for the surveillance internet. Own your data, rent your attention, run your own AI agent." />
+    <meta property="og:url" content="%VITE_PUBLIC_SITE_URL%/" />
+    <meta property="og:image" content="%VITE_PUBLIC_SITE_URL%/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The Anti-Platform — you are the platform." />
+    <meta property="og:locale" content="en_US" />
+
+    <!-- Twitter card defaults -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="The Anti-Platform — Own your data. Rent your attention." />
+    <meta name="twitter:description" content="The consent-based replacement for the surveillance internet." />
+    <meta name="twitter:image" content="%VITE_PUBLIC_SITE_URL%/og.png" />
+    <meta name="twitter:image:alt" content="The Anti-Platform — you are the platform." />
+
+    <!-- JSON-LD: Organization + WebSite. Helps Google generate sitelinks and a knowledge-panel-style result. -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Organization",
+        "name": "The Anti-Platform",
+        "alternateName": "Anti-Platform Labs",
+        "url": "%VITE_PUBLIC_SITE_URL%/",
+        "logo": "%VITE_PUBLIC_SITE_URL%/og.png",
+        "description": "The consent-based replacement for the surveillance internet.",
+        "sameAs": [],
+        "contactPoint": [{
+          "@type": "ContactPoint",
+          "email": "hello@anti-platform.dev",
+          "contactType": "customer support",
+          "availableLanguage": ["en"]
+        }]
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "url": "%VITE_PUBLIC_SITE_URL%/",
+        "name": "The Anti-Platform",
+        "description": "Own your data. Rent your attention. Run your own AI agent."
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <div style="padding:2rem;font-family:system-ui;background:#0a0a0a;color:#fafafa;min-height:100dvh;">
+        <h1 style="font-family:Georgia,serif;font-size:2rem;margin-bottom:1rem;">The Anti-Platform</h1>
+        <p style="max-width:36rem;line-height:1.6;">
+          This site needs JavaScript to render the interactive landing experience.
+          You can still read our policies directly:
+          <a style="color:#e5345a;" href="/privacy">Privacy</a> ·
+          <a style="color:#e5345a;" href="/terms">Terms</a> ·
+          <a style="color:#e5345a;" href="/cookies">Cookies</a> ·
+          <a style="color:#e5345a;" href="/security">Security</a> ·
+          <a style="color:#e5345a;" href="/dpa">DPA</a>.
+        </p>
+      </div>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

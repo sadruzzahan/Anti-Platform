@@ -18,3 +18,9 @@ id = "OgCzsVpU4_zsS3p4YLbjk"
 uri = "file://artifacts/anti-platform/src/assets/images/ai-agent.png"
 type = "image"
 title = "ai agent abstract art"
+
+[[generated]]
+id = "knFydT8qoZbagSLnoMSz6"
+uri = "file://attached_assets/anti-platform-og.png"
+type = "image"
+title = "anti-platform OG image"
