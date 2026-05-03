@@ -1,5 +1,6 @@
 import { loadEnv } from "./lib/env";
 import { logger } from "./lib/logger";
+import { getRelease } from "./lib/release";
 
 // Validate env BEFORE importing anything that reads it. Fail fast with a
 // detailed message; the process supervisor will restart us.
@@ -45,11 +46,15 @@ _attachSentryToAppForBoot(app);
 startRateLimitSweeper();
 
 const server = app.listen(envCfg.PORT_NUM, () => {
+  // Pull release info from the same source /api/version + Sentry use,
+  // so the startup log can't drift from observability tools.
+  const rel = getRelease();
   logger.info(
     {
       port: envCfg.PORT_NUM,
       env: envCfg.NODE_ENV,
-      release: envCfg.RELEASE_VERSION,
+      release: rel.version,
+      sha: rel.sha,
     },
     "Server listening",
   );
