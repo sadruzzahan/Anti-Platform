@@ -40,10 +40,3 @@ export const integrationsProbeRateLimit = rateLimit({
   keyFn: userOrIpKey("integrations-probe"),
 });
 
-/** Cap on inbound auth attempts — placeholder for the future auth task. */
-export const authRateLimit = rateLimit({
-  name: "auth",
-  limit: 10,
-  windowSec: 60,
-  keyFn: userOrIpKey("auth"),
-});

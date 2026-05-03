@@ -1,7 +1,10 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @plugin "@tailwindcss/typography";
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,100..900;1,9..144,100..900&family=Inter:wght@300;400;500;600;700&display=swap');
+/* Fonts are loaded via <link> in index.html (preload + stylesheet) so they
+ * arrive on the critical path without violating the CSS spec rule that
+ * @import must precede every other rule (Tailwind's @import expands above
+ * this line, which is why an @import here triggers a PostCSS warning). */
 
 @custom-variant dark (&:is(.dark *));
 

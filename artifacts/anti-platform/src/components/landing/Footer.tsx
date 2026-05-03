@@ -25,9 +25,9 @@ export default function Footer() {
           </div>
 
           <div>
-            <h4 className="font-medium text-sm tracking-wider uppercase mb-6 text-foreground">
+            <h2 className="font-medium text-sm tracking-wider uppercase mb-6 text-foreground">
               Protocol
-            </h4>
+            </h2>
             <ul className="space-y-4 text-sm text-muted-foreground">
               <li>
                 <a
@@ -67,9 +67,9 @@ export default function Footer() {
           </div>
 
           <div>
-            <h4 className="font-medium text-sm tracking-wider uppercase mb-6 text-foreground">
+            <h2 className="font-medium text-sm tracking-wider uppercase mb-6 text-foreground">
               Legal
-            </h4>
+            </h2>
             <ul className="space-y-4 text-sm text-muted-foreground">
               {LEGAL_ROUTES.map((r) => (
                 <li key={r.path}>

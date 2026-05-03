@@ -4,7 +4,7 @@ export const SITE_URL = (
   import.meta.env.VITE_PUBLIC_SITE_URL ?? "https://anti-platform.dev"
 ).replace(/\/$/, "");
 export const SITE_NAME = "The Anti-Platform";
-export const DEFAULT_DESCRIPTION =
+const DEFAULT_DESCRIPTION =
   "The consent-based replacement for the surveillance internet. Own your data, rent your attention, run your own AI agent.";
 const OG_IMAGE_PATH = `${import.meta.env.BASE_URL}og.png`;
 

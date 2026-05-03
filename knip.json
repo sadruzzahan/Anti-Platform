@@ -1,0 +1,47 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignore": [
+    "**/components/ui/**",
+    "**/hooks/use-toast.ts"
+  ],
+  "ignoreExportsUsedInFile": true,
+  "ignoreWorkspaces": [
+    "artifacts/mockup-sandbox",
+    "lib/api-spec"
+  ],
+  "workspaces": {
+    ".": {
+      "entry": [],
+      "project": [],
+      "ignoreDependencies": ["knip", "tsx", "prettier", "typescript"]
+    },
+    "artifacts/anti-platform": {
+      "entry": ["src/main.tsx", "vite-plugins/**/*.ts"],
+      "project": ["src/**/*.{ts,tsx}", "vite-plugins/**/*.ts"]
+    },
+    "artifacts/dashboard": {
+      "entry": ["src/main.tsx"],
+      "project": ["src/**/*.{ts,tsx}"]
+    },
+    "artifacts/api-server": {
+      "entry": ["src/index.ts"],
+      "project": ["src/**/*.ts"]
+    },
+    "lib/api-client-react": {
+      "entry": ["src/index.ts"],
+      "project": ["src/**/*.{ts,tsx}"]
+    },
+    "lib/api-zod": {
+      "entry": ["src/index.ts"],
+      "project": ["src/**/*.ts"]
+    },
+    "lib/db": {
+      "entry": ["src/index.ts"],
+      "project": ["src/**/*.ts"]
+    },
+    "scripts": {
+      "entry": ["src/**/*.ts"],
+      "project": ["src/**/*.ts"]
+    }
+  }
+}

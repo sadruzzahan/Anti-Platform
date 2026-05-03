@@ -9,7 +9,7 @@ export function notFound(res: Response, error = "Not found") {
   return res.status(404).json({ error });
 }
 
-export function fromZod(res: Response, err: ZodError) {
+function fromZod(res: Response, err: ZodError) {
   const issue = err.issues[0];
   const path = issue.path.length ? `${issue.path.join(".")}: ` : "";
   return badRequest(res, `${path}${issue.message}`);
