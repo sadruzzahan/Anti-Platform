@@ -6,6 +6,7 @@ import {
   hasTrackingOptOutSignal,
   loadAnalytics,
   readConsent,
+  trackPageview,
   writeConsent,
 } from "@/lib/analytics";
 
@@ -38,7 +39,14 @@ export default function ConsentBanner() {
 
   function accept(choice: "necessary" | "analytics") {
     writeConsent(choice);
-    if (choice === "analytics") loadAnalytics();
+    if (choice === "analytics") {
+      loadAnalytics();
+      // Plausible's manual build doesn't auto-fire on script load. Without
+      // this nudge, the very page on which the user opted in would be missing
+      // from analytics until they navigated. Wait one tick so the script has
+      // attached `window.plausible` before we call it.
+      setTimeout(() => trackPageview(), 250);
+    }
     setVisible(false);
   }
 

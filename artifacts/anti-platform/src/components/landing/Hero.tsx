@@ -14,9 +14,13 @@ export default function Hero() {
         className="absolute inset-0 z-0 opacity-40"
         style={{ y, opacity }}
       >
-        <img 
-          src={heroArt} 
-          alt="Abstract representation of data ownership" 
+        <img
+          src={heroArt}
+          alt="Abstract representation of personal data ownership and the consent-based replacement for the surveillance internet"
+          width="1920"
+          height="1080"
+          decoding="async"
+          fetchPriority="high"
           className="w-full h-full object-cover object-center"
         />
         <div className="absolute inset-0 bg-gradient-to-b from-background/20 via-background/60 to-background" />
