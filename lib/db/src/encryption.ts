@@ -36,15 +36,8 @@ function decodeKey(raw: string): Buffer {
   return buf;
 }
 
-/**
- * Resolve the AES-256 master key.
- *
- * - Production: DATA_ENCRYPTION_KEY env is required. We fail loudly if missing
- *   or wrong length so a misconfigured deploy never silently writes plaintext.
- * - Development / test: if DATA_ENCRYPTION_KEY is unset we derive a stable
- *   per-machine key from DATABASE_URL so a fresh `pnpm install` works without
- *   manual setup. We log a one-time WARNING — this key is NOT safe for prod.
- */
+// Resolve the AES-256 master key. Production requires DATA_ENCRYPTION_KEY;
+// dev derives a stable key from DATABASE_URL with a one-time warning.
 export function getEncryptionKey(): Buffer {
   if (cachedKey) return cachedKey;
 
@@ -62,11 +55,7 @@ export function getEncryptionKey(): Buffer {
     );
   }
 
-  // Dev fallback — derive a deterministic key from DATABASE_URL so the same
-  // dev DB always decrypts. This is intentionally NOT random; we want
-  // re-encrypt cycles across restarts to be unnecessary.
   if (!warnedDevFallback) {
-    // eslint-disable-next-line no-console
     console.warn(
       "[encryption] DATA_ENCRYPTION_KEY not set — using a derived dev-only key. Set DATA_ENCRYPTION_KEY before deploying to production.",
     );
@@ -82,11 +71,7 @@ export function assertEncryptionConfigured(): void {
   getEncryptionKey();
 }
 
-/**
- * Encrypt a UTF-8 string with AES-256-GCM. Output format:
- *   `v1:<iv-b64>:<ciphertext-b64>:<tag-b64>`
- * The version prefix lets us rotate algorithms in the future.
- */
+// AES-256-GCM. Output: `v1:<iv-b64>:<ciphertext-b64>:<tag-b64>`.
 export function encrypt(plaintext: string): string {
   if (typeof plaintext !== "string") {
     throw new TypeError("encrypt() expects a string");
@@ -121,11 +106,7 @@ export function decrypt(payload: string): string {
   return Buffer.concat([decipher.update(ct), decipher.final()]).toString("utf8");
 }
 
-/**
- * Deterministic blind index for equality lookups on encrypted columns.
- * Uses HMAC-SHA256 keyed by the master key so the digest leaks nothing
- * without the key, while still being stable for `WHERE hash = ?` queries.
- */
+// HMAC-SHA256 blind index for equality lookups on encrypted columns.
 export function blindIndex(plaintext: string): string {
   const key = getEncryptionKey();
   return createHmac("sha256", key).update(plaintext, "utf8").digest("hex");

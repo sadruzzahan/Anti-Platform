@@ -88,6 +88,23 @@ connection by upstream account id) we store a sibling
 keyed by the master key — deterministic for equality but leaks nothing
 without the key. Always query by the hash, never by the encrypted column.
 
+### Backfilling legacy plaintext data
+
+`pnpm --filter @workspace/db migrate` runs an integrated backfill step after
+applying schema migrations. On every deploy it scans for legacy
+`vault_connections.external_account_id` (the pre-encryption column) and, if
+found, encrypts each row in-place into `external_account_id_encrypted` plus
+`external_account_id_hash`. The step is idempotent and a no-op once the
+legacy column has been dropped. Workflow for promoting an older snapshot:
+
+1. Restore the snapshot, then set `DATA_ENCRYPTION_KEY` on the target env.
+2. Run `pnpm --filter @workspace/db migrate` — schema migrations + backfill
+   run in one shot. Watch for the `[migrate] vault encryption backfill:
+   encrypted N row(s)` log line.
+3. Verify `SELECT count(*) FROM vault_connections WHERE
+   external_account_id_encrypted IS NULL` returns 0.
+4. Drop the legacy column with a follow-up migration.
+
 ### Key rotation procedure
 
 We don't yet have automated key rotation; here's the manual procedure if

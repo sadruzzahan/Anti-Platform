@@ -54,29 +54,13 @@ const aliveConn = (userId: string, id?: string) =>
         isNull(vaultConnectionsTable.deletedAt),
       );
 
-/**
- * Strip the encrypted blind-index columns from API responses and replace the
- * encrypted external account id with its decrypted plaintext (or null).
- *
- * Done at the response boundary so callers never accidentally leak ciphertext
- * over the wire and can't depend on the on-disk shape.
- */
+// Strip blind-index columns and decrypt the external account id at the
+// response boundary so ciphertext never leaves the server.
 function presentConnection(row: VaultConnection) {
   const { externalAccountIdEncrypted, externalAccountIdHash, ...rest } = row;
-  let externalAccountId: string | null = null;
-  if (externalAccountIdEncrypted) {
-    try {
-      externalAccountId = decrypt(externalAccountIdEncrypted);
-    } catch (err) {
-      // Don't fail the whole request if a single row has bad ciphertext —
-      // log and surface null so the operator can investigate.
-      // eslint-disable-next-line no-console
-      console.error("[vault] failed to decrypt external_account_id", {
-        connectionId: row.id,
-        err: (err as Error).message,
-      });
-    }
-  }
+  const externalAccountId = externalAccountIdEncrypted
+    ? decrypt(externalAccountIdEncrypted)
+    : null;
   return { ...rest, externalAccountId };
 }
 
@@ -259,16 +243,10 @@ router.post("/vault/integrations/:provider/connect", async (req, res) => {
     });
   }
 
-  // Equality lookup uses the keyed blind index so we can upsert without ever
-  // querying by plaintext (and without leaking the upstream account id to a
-  // pg_stat_statements snapshot).
   const externalAccountIdHash = blindIndex(profile.externalAccountId);
   const externalAccountIdEncrypted = encrypt(profile.externalAccountId);
 
-  // Atomic upsert backed by the partial unique index
-  // `vault_connections_provider_identity_idx` (live rows only). Two
-  // concurrent connect requests for the same (user, provider, upstream
-  // account) collapse into a single live row instead of racing into two.
+  // Atomic upsert via the partial unique index on live rows.
   const [row] = await db
     .insert(vaultConnectionsTable)
     .values({

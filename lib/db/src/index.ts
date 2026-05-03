@@ -40,25 +40,38 @@ export const pool = new Pool({
   connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
 });
 
-// Idle-connection errors fire on the pool, not on any active client. Without
-// this listener the process crashes when Postgres drops a stale conn.
 pool.on("error", (err) => {
-  // eslint-disable-next-line no-console
-  console.error("[db pool] idle client error:", err);
+  console.error(
+    `[db pool] client error (max=${POOL_MAX} total=${pool.totalCount} idle=${pool.idleCount} waiting=${pool.waitingCount}):`,
+    err,
+  );
 });
 
-// ---------------------------------------------------------------------------
-// Dev-only row-scoping guard
-//
-// In production we trust the application to filter by user_id on every
-// user-scoped query. In dev / test we install a drizzle logger that scans
-// each emitted SQL string and warns when a SELECT/UPDATE/DELETE on a
-// user-scoped table is missing a `user_id =` (or `user_id IN`) predicate.
-//
-// This catches the entire class of "I forgot to scope by user" bugs at the
-// point of the offending query, with a stack trace.
-// ---------------------------------------------------------------------------
+// Pool-exhaustion observability: a low-frequency watchdog logs whenever
+// callers are queued waiting for a connection. If this fires repeatedly,
+// callers are blocking on the pool — bump DATABASE_POOL_MAX, fix a leak,
+// or investigate slow upstream queries. Disabled in NODE_ENV=test to keep
+// logs clean; tune via DATABASE_EXHAUSTION_WATCH_MS (1ms–60s).
+const WATCH_INTERVAL_MS = clampPositiveInt(
+  process.env.DATABASE_EXHAUSTION_WATCH_MS,
+  2_000,
+  60_000,
+);
+if (process.env.NODE_ENV !== "test") {
+  const watcher = setInterval(() => {
+    if (pool.waitingCount > 0) {
+      console.warn(
+        `[db pool] exhaustion: ${pool.waitingCount} caller(s) waiting (max=${POOL_MAX} total=${pool.totalCount} idle=${pool.idleCount}). Increase DATABASE_POOL_MAX or investigate slow queries.`,
+      );
+    }
+  }, WATCH_INTERVAL_MS);
+  watcher.unref();
+}
 
+// Dev-only row-scoping tripwire: warns when a SELECT/UPDATE/DELETE on a
+// user-scoped table is missing a `user_id =` / `user_id IN` predicate.
+// Advisory only — see docs/runbooks/database.md for limitations and the
+// planned RLS hardening tracked under the GDPR task.
 const USER_SCOPED_TABLES = [
   "vault_connections",
   "vault_activity",
@@ -82,17 +95,11 @@ interface DrizzleLogger {
 const guardLogger: DrizzleLogger = {
   logQuery(query: string) {
     const lower = query.toLowerCase();
-    // Only inspect read/update/delete; INSERTs always carry user_id explicitly
-    // when targeting a user-scoped table.
-    const isMutation = /^\s*(select|update|delete)/.test(lower);
-    if (!isMutation) return;
+    if (!/^\s*(select|update|delete)/.test(lower)) return;
     for (const table of USER_SCOPED_TABLES) {
-      // Match table name as a SQL identifier (with optional double quotes).
       const re = new RegExp(`\\b"?${table}"?\\b`, "i");
       if (!re.test(lower)) continue;
-      const hasUserFilter = /"?user_id"?\s*(=|in\s*\()/.test(lower);
-      if (hasUserFilter) continue;
-      // eslint-disable-next-line no-console
+      if (/"?user_id"?\s*(=|in\s*\()/.test(lower)) continue;
       console.warn(
         `[db row-scoping guard] query touches '${table}' without a user_id filter:\n  ${query.slice(0, 500)}`,
       );
