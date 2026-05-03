@@ -4,11 +4,14 @@ import {
   db,
   attentionEarningsTable,
   attentionRulesTable,
+  earningEventsTable,
+  vaultActivityTable,
 } from "@workspace/db";
 import {
   CreateAttentionRuleBody,
   UpdateAttentionRuleBody,
   GetAttentionEarningsQueryParams,
+  RecordAttentionChargeBody,
 } from "@workspace/api-zod";
 import { z } from "zod";
 import { badRequest, notFound, parseOrFail } from "../lib/respond";
@@ -156,6 +159,70 @@ router.get("/attention/earnings", async (req, res) => {
     currency: "USD",
     points,
   });
+});
+
+router.post("/attention/rules/:id/charges", async (req, res) => {
+  const p = idParam.safeParse(req.params);
+  if (!p.success) return notFound(res);
+  const data = parseOrFail(RecordAttentionChargeBody, req.body, res);
+  if (!data) return;
+  const userId = await getDemoUserId();
+
+  const rows = await db
+    .select()
+    .from(attentionRulesTable)
+    .where(
+      and(
+        eq(attentionRulesTable.id, p.data.id),
+        eq(attentionRulesTable.userId, userId),
+      ),
+    )
+    .limit(1);
+  const rule = rows[0];
+  if (!rule) return notFound(res);
+  if (rule.action !== "charge") {
+    return badRequest(res, 'Only rules with action "charge" can record paid impressions.');
+  }
+  if (!rule.active) {
+    return badRequest(res, "Rule is inactive — activate it before recording charges.");
+  }
+
+  const priceCents = data.priceCents ?? rule.priceCents;
+  if (priceCents <= 0) {
+    return badRequest(res, "Charge amount must be greater than zero.");
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+
+  const event = await db.transaction(async (tx) => {
+    const [earning] = await tx
+      .insert(earningEventsTable)
+      .values({
+        userId,
+        source: "attention",
+        sourceId: rule.id,
+        payerName: data.advertiserName,
+        description: `${data.advertiserName} paid for rule "${rule.name}"`,
+        amountCents: priceCents,
+      })
+      .returning();
+
+    // Bump today's bucket in the daily series so the chart updates live.
+    await tx
+      .insert(attentionEarningsTable)
+      .values({ userId, day: today, amountCents: priceCents });
+
+    await tx.insert(vaultActivityTable).values({
+      userId,
+      platform: "attention",
+      eventType: "rule_triggered",
+      message: `${data.advertiserName} paid $${(priceCents / 100).toFixed(2)} to reach you under "${rule.name}".`,
+    });
+
+    return earning;
+  });
+
+  return res.status(201).json(event);
 });
 
 export default router;

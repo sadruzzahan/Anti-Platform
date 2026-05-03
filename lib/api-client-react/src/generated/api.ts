@@ -19,20 +19,28 @@ import type {
 import type {
   AgentPreferences,
   AgentPreferencesUpdate,
+  AttentionChargeCreate,
   AttentionEarningsSeries,
   AttentionRule,
   AttentionRuleCreate,
   AttentionRuleUpdate,
   BadRequestResponse,
   DashboardSummary,
+  EarningEvent,
   ErrorResponse,
   GetAttentionEarningsParams,
   GetVaultActivityParams,
   HealthStatus,
+  ListEarningEventsParams,
   MarketplaceListing,
   MarketplaceListingCreate,
   MarketplaceListingUpdate,
+  MarketplaceSaleCreate,
   NotFoundResponse,
+  Payout,
+  PayoutMethod,
+  PayoutMethodConnect,
+  PayoutRequest,
   User,
   UserCreate,
   UserUpdate,
@@ -44,6 +52,7 @@ import type {
   VaultIntegration,
   WaitlistRequest,
   WaitlistResponse,
+  Wallet,
 } from "./api.schemas";
 
 import { customFetch } from "../custom-fetch";
@@ -2587,6 +2596,672 @@ export const useDeleteAgentPreferences = <
   TContext
 > => {
   return useMutation(getDeleteAgentPreferencesMutationOptions(options));
+};
+
+/**
+ * @summary Wallet balance, lifetime totals, and connected payout method
+ */
+export const getGetWalletUrl = () => {
+  return `/api/wallet`;
+};
+
+export const getWallet = async (options?: RequestInit): Promise<Wallet> => {
+  return customFetch<Wallet>(getGetWalletUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetWalletQueryKey = () => {
+  return [`/api/wallet`] as const;
+};
+
+export const getGetWalletQueryOptions = <
+  TData = Awaited<ReturnType<typeof getWallet>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<Awaited<ReturnType<typeof getWallet>>, TError, TData>;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetWalletQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getWallet>>> = ({
+    signal,
+  }) => getWallet({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getWallet>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetWalletQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getWallet>>
+>;
+export type GetWalletQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Wallet balance, lifetime totals, and connected payout method
+ */
+
+export function useGetWallet<
+  TData = Awaited<ReturnType<typeof getWallet>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<Awaited<ReturnType<typeof getWallet>>, TError, TData>;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetWalletQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Recent earning events (who paid, what was bought, at what price)
+ */
+export const getListEarningEventsUrl = (params?: ListEarningEventsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/wallet/events?${stringifiedParams}`
+    : `/api/wallet/events`;
+};
+
+export const listEarningEvents = async (
+  params?: ListEarningEventsParams,
+  options?: RequestInit,
+): Promise<EarningEvent[]> => {
+  return customFetch<EarningEvent[]>(getListEarningEventsUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListEarningEventsQueryKey = (
+  params?: ListEarningEventsParams,
+) => {
+  return [`/api/wallet/events`, ...(params ? [params] : [])] as const;
+};
+
+export const getListEarningEventsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listEarningEvents>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListEarningEventsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listEarningEvents>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListEarningEventsQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listEarningEvents>>
+  > = ({ signal }) => listEarningEvents(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listEarningEvents>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListEarningEventsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listEarningEvents>>
+>;
+export type ListEarningEventsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Recent earning events (who paid, what was bought, at what price)
+ */
+
+export function useListEarningEvents<
+  TData = Awaited<ReturnType<typeof listEarningEvents>>,
+  TError = ErrorType<unknown>,
+>(
+  params?: ListEarningEventsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listEarningEvents>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListEarningEventsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Payout history
+ */
+export const getListPayoutsUrl = () => {
+  return `/api/wallet/payouts`;
+};
+
+export const listPayouts = async (options?: RequestInit): Promise<Payout[]> => {
+  return customFetch<Payout[]>(getListPayoutsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListPayoutsQueryKey = () => {
+  return [`/api/wallet/payouts`] as const;
+};
+
+export const getListPayoutsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listPayouts>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listPayouts>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListPayoutsQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listPayouts>>> = ({
+    signal,
+  }) => listPayouts({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listPayouts>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListPayoutsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listPayouts>>
+>;
+export type ListPayoutsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Payout history
+ */
+
+export function useListPayouts<
+  TData = Awaited<ReturnType<typeof listPayouts>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listPayouts>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListPayoutsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Withdraw available balance to the connected payout method
+ */
+export const getRequestPayoutUrl = () => {
+  return `/api/wallet/payouts`;
+};
+
+export const requestPayout = async (
+  payoutRequest: PayoutRequest,
+  options?: RequestInit,
+): Promise<Payout> => {
+  return customFetch<Payout>(getRequestPayoutUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(payoutRequest),
+  });
+};
+
+export const getRequestPayoutMutationOptions = <
+  TError = ErrorType<BadRequestResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof requestPayout>>,
+    TError,
+    { data: BodyType<PayoutRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof requestPayout>>,
+  TError,
+  { data: BodyType<PayoutRequest> },
+  TContext
+> => {
+  const mutationKey = ["requestPayout"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof requestPayout>>,
+    { data: BodyType<PayoutRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return requestPayout(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RequestPayoutMutationResult = NonNullable<
+  Awaited<ReturnType<typeof requestPayout>>
+>;
+export type RequestPayoutMutationBody = BodyType<PayoutRequest>;
+export type RequestPayoutMutationError = ErrorType<BadRequestResponse>;
+
+/**
+ * @summary Withdraw available balance to the connected payout method
+ */
+export const useRequestPayout = <
+  TError = ErrorType<BadRequestResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof requestPayout>>,
+    TError,
+    { data: BodyType<PayoutRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof requestPayout>>,
+  TError,
+  { data: BodyType<PayoutRequest> },
+  TContext
+> => {
+  return useMutation(getRequestPayoutMutationOptions(options));
+};
+
+/**
+ * @summary Onboard / connect a payout destination (Stripe Connect or bank)
+ */
+export const getConnectPayoutMethodUrl = () => {
+  return `/api/wallet/payout-method`;
+};
+
+export const connectPayoutMethod = async (
+  payoutMethodConnect: PayoutMethodConnect,
+  options?: RequestInit,
+): Promise<PayoutMethod> => {
+  return customFetch<PayoutMethod>(getConnectPayoutMethodUrl(), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(payoutMethodConnect),
+  });
+};
+
+export const getConnectPayoutMethodMutationOptions = <
+  TError = ErrorType<BadRequestResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof connectPayoutMethod>>,
+    TError,
+    { data: BodyType<PayoutMethodConnect> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof connectPayoutMethod>>,
+  TError,
+  { data: BodyType<PayoutMethodConnect> },
+  TContext
+> => {
+  const mutationKey = ["connectPayoutMethod"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof connectPayoutMethod>>,
+    { data: BodyType<PayoutMethodConnect> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return connectPayoutMethod(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ConnectPayoutMethodMutationResult = NonNullable<
+  Awaited<ReturnType<typeof connectPayoutMethod>>
+>;
+export type ConnectPayoutMethodMutationBody = BodyType<PayoutMethodConnect>;
+export type ConnectPayoutMethodMutationError = ErrorType<BadRequestResponse>;
+
+/**
+ * @summary Onboard / connect a payout destination (Stripe Connect or bank)
+ */
+export const useConnectPayoutMethod = <
+  TError = ErrorType<BadRequestResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof connectPayoutMethod>>,
+    TError,
+    { data: BodyType<PayoutMethodConnect> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof connectPayoutMethod>>,
+  TError,
+  { data: BodyType<PayoutMethodConnect> },
+  TContext
+> => {
+  return useMutation(getConnectPayoutMethodMutationOptions(options));
+};
+
+/**
+ * @summary Remove the connected payout method
+ */
+export const getDisconnectPayoutMethodUrl = () => {
+  return `/api/wallet/payout-method`;
+};
+
+export const disconnectPayoutMethod = async (
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(getDisconnectPayoutMethodUrl(), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDisconnectPayoutMethodMutationOptions = <
+  TError = ErrorType<NotFoundResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof disconnectPayoutMethod>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof disconnectPayoutMethod>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = ["disconnectPayoutMethod"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof disconnectPayoutMethod>>,
+    void
+  > = () => {
+    return disconnectPayoutMethod(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DisconnectPayoutMethodMutationResult = NonNullable<
+  Awaited<ReturnType<typeof disconnectPayoutMethod>>
+>;
+
+export type DisconnectPayoutMethodMutationError = ErrorType<NotFoundResponse>;
+
+/**
+ * @summary Remove the connected payout method
+ */
+export const useDisconnectPayoutMethod = <
+  TError = ErrorType<NotFoundResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof disconnectPayoutMethod>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof disconnectPayoutMethod>>,
+  TError,
+  void,
+  TContext
+> => {
+  return useMutation(getDisconnectPayoutMethodMutationOptions(options));
+};
+
+/**
+ * @summary Record a sale of a listing's data — credits the user's wallet
+ */
+export const getRecordMarketplaceSaleUrl = (id: string) => {
+  return `/api/marketplace/listings/${id}/sales`;
+};
+
+export const recordMarketplaceSale = async (
+  id: string,
+  marketplaceSaleCreate: MarketplaceSaleCreate,
+  options?: RequestInit,
+): Promise<EarningEvent> => {
+  return customFetch<EarningEvent>(getRecordMarketplaceSaleUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(marketplaceSaleCreate),
+  });
+};
+
+export const getRecordMarketplaceSaleMutationOptions = <
+  TError = ErrorType<BadRequestResponse | NotFoundResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof recordMarketplaceSale>>,
+    TError,
+    { id: string; data: BodyType<MarketplaceSaleCreate> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof recordMarketplaceSale>>,
+  TError,
+  { id: string; data: BodyType<MarketplaceSaleCreate> },
+  TContext
+> => {
+  const mutationKey = ["recordMarketplaceSale"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof recordMarketplaceSale>>,
+    { id: string; data: BodyType<MarketplaceSaleCreate> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return recordMarketplaceSale(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RecordMarketplaceSaleMutationResult = NonNullable<
+  Awaited<ReturnType<typeof recordMarketplaceSale>>
+>;
+export type RecordMarketplaceSaleMutationBody = BodyType<MarketplaceSaleCreate>;
+export type RecordMarketplaceSaleMutationError = ErrorType<
+  BadRequestResponse | NotFoundResponse
+>;
+
+/**
+ * @summary Record a sale of a listing's data — credits the user's wallet
+ */
+export const useRecordMarketplaceSale = <
+  TError = ErrorType<BadRequestResponse | NotFoundResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof recordMarketplaceSale>>,
+    TError,
+    { id: string; data: BodyType<MarketplaceSaleCreate> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof recordMarketplaceSale>>,
+  TError,
+  { id: string; data: BodyType<MarketplaceSaleCreate> },
+  TContext
+> => {
+  return useMutation(getRecordMarketplaceSaleMutationOptions(options));
+};
+
+/**
+ * @summary Record an advertiser paying an attention rule's price — credits the user's wallet
+ */
+export const getRecordAttentionChargeUrl = (id: string) => {
+  return `/api/attention/rules/${id}/charges`;
+};
+
+export const recordAttentionCharge = async (
+  id: string,
+  attentionChargeCreate: AttentionChargeCreate,
+  options?: RequestInit,
+): Promise<EarningEvent> => {
+  return customFetch<EarningEvent>(getRecordAttentionChargeUrl(id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(attentionChargeCreate),
+  });
+};
+
+export const getRecordAttentionChargeMutationOptions = <
+  TError = ErrorType<BadRequestResponse | NotFoundResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof recordAttentionCharge>>,
+    TError,
+    { id: string; data: BodyType<AttentionChargeCreate> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof recordAttentionCharge>>,
+  TError,
+  { id: string; data: BodyType<AttentionChargeCreate> },
+  TContext
+> => {
+  const mutationKey = ["recordAttentionCharge"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof recordAttentionCharge>>,
+    { id: string; data: BodyType<AttentionChargeCreate> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return recordAttentionCharge(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RecordAttentionChargeMutationResult = NonNullable<
+  Awaited<ReturnType<typeof recordAttentionCharge>>
+>;
+export type RecordAttentionChargeMutationBody = BodyType<AttentionChargeCreate>;
+export type RecordAttentionChargeMutationError = ErrorType<
+  BadRequestResponse | NotFoundResponse
+>;
+
+/**
+ * @summary Record an advertiser paying an attention rule's price — credits the user's wallet
+ */
+export const useRecordAttentionCharge = <
+  TError = ErrorType<BadRequestResponse | NotFoundResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof recordAttentionCharge>>,
+    TError,
+    { id: string; data: BodyType<AttentionChargeCreate> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof recordAttentionCharge>>,
+  TError,
+  { id: string; data: BodyType<AttentionChargeCreate> },
+  TContext
+> => {
+  return useMutation(getRecordAttentionChargeMutationOptions(options));
 };
 
 /**

@@ -5,8 +5,13 @@ import {
   useCreateAttentionRule,
   useUpdateAttentionRule,
   useDeleteAttentionRule,
+  useRecordAttentionCharge,
   AttentionRule,
   AttentionRuleAction,
+  getGetWalletQueryKey,
+  getListEarningEventsQueryKey,
+  getGetDashboardSummaryQueryKey,
+  getGetAttentionEarningsQueryKey,
 } from "@workspace/api-client-react";
 
 type RuleAction = AttentionRuleAction;
@@ -39,6 +44,7 @@ export default function Attention() {
   const createRule = useCreateAttentionRule();
   const updateRule = useUpdateAttentionRule();
   const deleteRule = useDeleteAttentionRule();
+  const recordCharge = useRecordAttentionCharge();
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingRule, setEditingRule] = useState<AttentionRule | null>(null);
@@ -122,6 +128,32 @@ export default function Attention() {
           toast.success(rule.active ? "Rule deactivated" : "Rule activated");
         }
       }
+    );
+  };
+
+  const handleRecordCharge = (rule: AttentionRule) => {
+    if (rule.action !== AttentionRuleAction.charge) {
+      toast.error('Only "Charge" rules can record paid impressions.');
+      return;
+    }
+    if (!rule.active) {
+      toast.error("Activate this rule first.");
+      return;
+    }
+    const advertisers = ["Patagonia", "Stripe", "Linear", "Notion", "Arc Browser"];
+    const advertiser = advertisers[Math.floor(Math.random() * advertisers.length)];
+    recordCharge.mutate(
+      { id: rule.id, data: { advertiserName: advertiser } },
+      {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: getGetWalletQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getListEarningEventsQueryKey({ limit: 25 }) });
+          queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getGetAttentionEarningsQueryKey({ days: 30 }) });
+          toast.success(`${advertiser} paid $${(rule.priceCents / 100).toFixed(2)} for "${rule.name}"`);
+        },
+        onError: () => toast.error("Could not record charge"),
+      },
     );
   };
 
@@ -214,6 +246,18 @@ export default function Attention() {
                     />
                     <span className="text-sm font-medium">{rule.active ? 'Active' : 'Paused'}</span>
                   </div>
+                  {rule.action === AttentionRuleAction.charge && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleRecordCharge(rule)}
+                      disabled={!rule.active || recordCharge.isPending}
+                      title="Simulate an advertiser paying this rule's price"
+                    >
+                      <DollarSign className="h-4 w-4 mr-1" />
+                      Charge
+                    </Button>
+                  )}
                   <Button variant="ghost" size="icon" onClick={() => handleOpenDialog(rule)}>
                     <Pencil className="h-4 w-4" />
                   </Button>

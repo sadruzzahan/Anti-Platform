@@ -369,6 +369,135 @@ export interface AttentionEarningsSeries {
   points: AttentionEarningsPoint[];
 }
 
+export type PayoutMethodType =
+  (typeof PayoutMethodType)[keyof typeof PayoutMethodType];
+
+export const PayoutMethodType = {
+  stripe: "stripe",
+  bank: "bank",
+  paypal: "paypal",
+} as const;
+
+export type PayoutMethodStatus =
+  (typeof PayoutMethodStatus)[keyof typeof PayoutMethodStatus];
+
+export const PayoutMethodStatus = {
+  pending: "pending",
+  connected: "connected",
+} as const;
+
+export interface PayoutMethod {
+  id: string;
+  type: PayoutMethodType;
+  label: string;
+  last4?: string | null;
+  status: PayoutMethodStatus;
+  providerAccountId?: string | null;
+  createdAt: string;
+}
+
+export type PayoutMethodConnectType =
+  (typeof PayoutMethodConnectType)[keyof typeof PayoutMethodConnectType];
+
+export const PayoutMethodConnectType = {
+  stripe: "stripe",
+  bank: "bank",
+  paypal: "paypal",
+} as const;
+
+export interface PayoutMethodConnect {
+  type: PayoutMethodConnectType;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  label: string;
+  /**
+   * @minLength 2
+   * @maxLength 4
+   */
+  last4?: string | null;
+}
+
+export type EarningEventSource =
+  (typeof EarningEventSource)[keyof typeof EarningEventSource];
+
+export const EarningEventSource = {
+  attention: "attention",
+  marketplace: "marketplace",
+} as const;
+
+export interface EarningEvent {
+  id: string;
+  source: EarningEventSource;
+  sourceId?: string | null;
+  payerName: string;
+  description: string;
+  amountCents: number;
+  createdAt: string;
+}
+
+export type PayoutStatus = (typeof PayoutStatus)[keyof typeof PayoutStatus];
+
+export const PayoutStatus = {
+  pending: "pending",
+  paid: "paid",
+  failed: "failed",
+} as const;
+
+export interface Payout {
+  id: string;
+  amountCents: number;
+  status: PayoutStatus;
+  destinationLabel: string;
+  failureReason?: string | null;
+  createdAt: string;
+  completedAt?: string | null;
+}
+
+export interface PayoutRequest {
+  /**
+   * Amount to withdraw, in cents. Minimum $1.00.
+   * @minimum 100
+   */
+  amountCents: number;
+}
+
+export interface Wallet {
+  /** Available balance ready to withdraw */
+  balanceCents: number;
+  lifetimeEarnedCents: number;
+  pendingPayoutCents: number;
+  currency: string;
+  payoutMethod?: PayoutMethod | null;
+}
+
+export interface MarketplaceSaleCreate {
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  buyerName: string;
+  /**
+   * Sale price in cents. Defaults to the listing's askingPriceCents.
+   * @minimum 1
+   */
+  priceCents?: number;
+}
+
+export interface AttentionChargeCreate {
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  advertiserName: string;
+  /**
+   * Charge in cents. Defaults to the rule's priceCents.
+   * @minimum 1
+   */
+  priceCents?: number;
+}
+
 export type DashboardSummaryVault = {
   connectionsCount: number;
   dataPointsCount: number;
@@ -416,4 +545,12 @@ export type GetAttentionEarningsParams = {
    * @maximum 365
    */
   days?: number;
+};
+
+export type ListEarningEventsParams = {
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
 };

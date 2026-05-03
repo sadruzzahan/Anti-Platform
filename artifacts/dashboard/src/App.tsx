@@ -11,6 +11,7 @@ import Agent from "@/pages/Agent";
 import Attention from "@/pages/Attention";
 import Vault from "@/pages/Vault";
 import Marketplace from "@/pages/Marketplace";
+import Wallet from "@/pages/Wallet";
 import Settings from "@/pages/Settings";
 
 const queryClient = new QueryClient();
@@ -24,6 +25,7 @@ function Router() {
         <Route path="/attention" component={Attention} />
         <Route path="/vault" component={Vault} />
         <Route path="/marketplace" component={Marketplace} />
+        <Route path="/wallet" component={Wallet} />
         <Route path="/settings" component={Settings} />
         <Route component={NotFound} />
       </Switch>

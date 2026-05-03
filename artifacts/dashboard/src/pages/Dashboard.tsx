@@ -6,6 +6,8 @@ import {
   getGetAttentionEarningsQueryKey,
   useGetVaultActivity,
   getGetVaultActivityQueryKey,
+  useGetWallet,
+  getGetWalletQueryKey,
 } from "@workspace/api-client-react";
 import { format } from "date-fns";
 import { 
@@ -36,6 +38,10 @@ export default function Dashboard() {
 
   const { data: activities, isLoading: isLoadingActivities } = useGetVaultActivity({ limit: 5 }, {
     query: { queryKey: getGetVaultActivityQueryKey({ limit: 5 }) }
+  });
+
+  const { data: wallet, isLoading: isLoadingWallet } = useGetWallet({
+    query: { queryKey: getGetWalletQueryKey() }
   });
 
   const formatCurrency = (cents: number, currency: string = 'USD') => {
@@ -114,28 +120,32 @@ export default function Dashboard() {
           </CardContent>
         </Card>
 
-        {/* Total Earnings */}
-        <Card className="bg-primary text-primary-foreground">
-          <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-sm font-medium">Total Earnings</CardTitle>
-            <TrendingUp className="h-4 w-4 opacity-75" />
-          </CardHeader>
-          <CardContent>
-            {isLoadingSummary ? (
-              <Skeleton className="h-8 w-24 bg-primary-foreground/20" />
-            ) : (
-              <div className="text-2xl font-bold">
-                {formatCurrency(
-                  (summary?.attention.earningsToDateCents || 0) + (summary?.marketplace.revenueToDateCents || 0),
-                  summary?.currency || 'USD'
-                )}
-              </div>
-            )}
-            <p className="text-xs opacity-75 mt-1">
-              Combined attention & data revenue
-            </p>
-          </CardContent>
-        </Card>
+        {/* Wallet Balance */}
+        <Link href="/wallet" className="block group">
+          <Card className="bg-primary text-primary-foreground transition-shadow group-hover:shadow-lg h-full">
+            <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
+              <CardTitle className="text-sm font-medium">Available Balance</CardTitle>
+              <TrendingUp className="h-4 w-4 opacity-75" />
+            </CardHeader>
+            <CardContent>
+              {isLoadingWallet ? (
+                <Skeleton className="h-8 w-24 bg-primary-foreground/20" />
+              ) : (
+                <div className="text-2xl font-bold">
+                  {formatCurrency(wallet?.balanceCents ?? 0, wallet?.currency || 'USD')}
+                </div>
+              )}
+              <p className="text-xs opacity-75 mt-1 flex items-center gap-1">
+                {isLoadingWallet ? null : (
+                  <>
+                    Lifetime {formatCurrency(wallet?.lifetimeEarnedCents ?? 0, wallet?.currency || 'USD')} ·
+                  </>
+                )}{" "}
+                Withdraw <ArrowRight className="h-3 w-3" />
+              </p>
+            </CardContent>
+          </Card>
+        </Link>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7">

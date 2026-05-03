@@ -1,12 +1,18 @@
 import { Router, type IRouter } from "express";
-import { and, asc, eq } from "drizzle-orm";
-import { db, marketplaceListingsTable } from "@workspace/db";
+import { and, asc, eq, sql } from "drizzle-orm";
+import {
+  db,
+  earningEventsTable,
+  marketplaceListingsTable,
+  vaultActivityTable,
+} from "@workspace/db";
 import {
   CreateMarketplaceListingBody,
   UpdateMarketplaceListingBody,
+  RecordMarketplaceSaleBody,
 } from "@workspace/api-zod";
 import { z } from "zod";
-import { notFound, parseOrFail } from "../lib/respond";
+import { badRequest, notFound, parseOrFail } from "../lib/respond";
 import { getDemoUserId } from "../lib/current-user";
 
 const router: IRouter = Router();
@@ -92,6 +98,65 @@ router.delete("/marketplace/listings/:id", async (req, res) => {
     .returning({ id: marketplaceListingsTable.id });
   if (!row) return notFound(res);
   return res.status(204).send();
+});
+
+router.post("/marketplace/listings/:id/sales", async (req, res) => {
+  const p = idParam.safeParse(req.params);
+  if (!p.success) return notFound(res);
+  const data = parseOrFail(RecordMarketplaceSaleBody, req.body, res);
+  if (!data) return;
+  const userId = await getDemoUserId();
+
+  const rows = await db
+    .select()
+    .from(marketplaceListingsTable)
+    .where(
+      and(
+        eq(marketplaceListingsTable.id, p.data.id),
+        eq(marketplaceListingsTable.userId, userId),
+      ),
+    )
+    .limit(1);
+  const listing = rows[0];
+  if (!listing) return notFound(res);
+  if (!listing.active) {
+    return badRequest(res, "Listing is hidden — flip it live before recording sales.");
+  }
+
+  const priceCents = data.priceCents ?? listing.priceCents;
+
+  const event = await db.transaction(async (tx) => {
+    const [earning] = await tx
+      .insert(earningEventsTable)
+      .values({
+        userId,
+        source: "marketplace",
+        sourceId: listing.id,
+        payerName: data.buyerName,
+        description: `Sold "${listing.category}" data to ${data.buyerName}`,
+        amountCents: priceCents,
+      })
+      .returning();
+
+    await tx
+      .update(marketplaceListingsTable)
+      .set({
+        dataSoldCount: sql`${marketplaceListingsTable.dataSoldCount} + 1`,
+        revenueCents: sql`${marketplaceListingsTable.revenueCents} + ${priceCents}`,
+      })
+      .where(eq(marketplaceListingsTable.id, listing.id));
+
+    await tx.insert(vaultActivityTable).values({
+      userId,
+      platform: "marketplace",
+      eventType: "data_sold",
+      message: `${data.buyerName} bought "${listing.category}" for $${(priceCents / 100).toFixed(2)}.`,
+    });
+
+    return earning;
+  });
+
+  return res.status(201).json(event);
 });
 
 export default router;

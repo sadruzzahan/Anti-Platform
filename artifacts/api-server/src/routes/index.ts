@@ -7,6 +7,7 @@ import attentionRouter from "./attention";
 import marketplaceRouter from "./marketplace";
 import agentRouter from "./agent";
 import dashboardRouter from "./dashboard";
+import walletRouter from "./wallet";
 
 const router: IRouter = Router();
 
@@ -18,5 +19,6 @@ router.use(attentionRouter);
 router.use(marketplaceRouter);
 router.use(agentRouter);
 router.use(dashboardRouter);
+router.use(walletRouter);
 
 export default router;

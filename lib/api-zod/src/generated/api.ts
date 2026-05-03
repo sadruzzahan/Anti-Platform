@@ -627,6 +627,149 @@ export const UpdateAgentPreferencesResponse = zod.object({
 });
 
 /**
+ * @summary Wallet balance, lifetime totals, and connected payout method
+ */
+export const GetWalletResponse = zod.object({
+  balanceCents: zod.number().describe("Available balance ready to withdraw"),
+  lifetimeEarnedCents: zod.number(),
+  pendingPayoutCents: zod.number(),
+  currency: zod.string(),
+  payoutMethod: zod
+    .object({
+      id: zod.string().uuid(),
+      type: zod.enum(["stripe", "bank", "paypal"]),
+      label: zod.string(),
+      last4: zod.string().nullish(),
+      status: zod.enum(["pending", "connected"]),
+      providerAccountId: zod.string().nullish(),
+      createdAt: zod.coerce.date(),
+    })
+    .nullish(),
+});
+
+/**
+ * @summary Recent earning events (who paid, what was bought, at what price)
+ */
+export const listEarningEventsQueryLimitDefault = 50;
+export const listEarningEventsQueryLimitMax = 200;
+
+export const ListEarningEventsQueryParams = zod.object({
+  limit: zod.coerce
+    .number()
+    .min(1)
+    .max(listEarningEventsQueryLimitMax)
+    .default(listEarningEventsQueryLimitDefault),
+});
+
+export const ListEarningEventsResponseItem = zod.object({
+  id: zod.string().uuid(),
+  source: zod.enum(["attention", "marketplace"]),
+  sourceId: zod.string().uuid().nullish(),
+  payerName: zod.string(),
+  description: zod.string(),
+  amountCents: zod.number(),
+  createdAt: zod.coerce.date(),
+});
+export const ListEarningEventsResponse = zod.array(
+  ListEarningEventsResponseItem,
+);
+
+/**
+ * @summary Payout history
+ */
+export const ListPayoutsResponseItem = zod.object({
+  id: zod.string().uuid(),
+  amountCents: zod.number(),
+  status: zod.enum(["pending", "paid", "failed"]),
+  destinationLabel: zod.string(),
+  failureReason: zod.string().nullish(),
+  createdAt: zod.coerce.date(),
+  completedAt: zod.coerce.date().nullish(),
+});
+export const ListPayoutsResponse = zod.array(ListPayoutsResponseItem);
+
+/**
+ * @summary Withdraw available balance to the connected payout method
+ */
+export const requestPayoutBodyAmountCentsMin = 100;
+
+export const RequestPayoutBody = zod.object({
+  amountCents: zod
+    .number()
+    .min(requestPayoutBodyAmountCentsMin)
+    .describe("Amount to withdraw, in cents. Minimum $1.00."),
+});
+
+/**
+ * @summary Onboard / connect a payout destination (Stripe Connect or bank)
+ */
+export const connectPayoutMethodBodyLabelMax = 120;
+
+export const connectPayoutMethodBodyLast4Min = 2;
+export const connectPayoutMethodBodyLast4Max = 4;
+
+export const ConnectPayoutMethodBody = zod.object({
+  type: zod.enum(["stripe", "bank", "paypal"]),
+  label: zod.string().min(1).max(connectPayoutMethodBodyLabelMax),
+  last4: zod
+    .string()
+    .min(connectPayoutMethodBodyLast4Min)
+    .max(connectPayoutMethodBodyLast4Max)
+    .nullish(),
+});
+
+export const ConnectPayoutMethodResponse = zod.object({
+  id: zod.string().uuid(),
+  type: zod.enum(["stripe", "bank", "paypal"]),
+  label: zod.string(),
+  last4: zod.string().nullish(),
+  status: zod.enum(["pending", "connected"]),
+  providerAccountId: zod.string().nullish(),
+  createdAt: zod.coerce.date(),
+});
+
+/**
+ * @summary Record a sale of a listing's data — credits the user's wallet
+ */
+export const RecordMarketplaceSaleParams = zod.object({
+  id: zod.coerce.string().uuid(),
+});
+
+export const recordMarketplaceSaleBodyBuyerNameMax = 120;
+
+export const RecordMarketplaceSaleBody = zod.object({
+  buyerName: zod.string().min(1).max(recordMarketplaceSaleBodyBuyerNameMax),
+  priceCents: zod
+    .number()
+    .min(1)
+    .optional()
+    .describe(
+      "Sale price in cents. Defaults to the listing's askingPriceCents.",
+    ),
+});
+
+/**
+ * @summary Record an advertiser paying an attention rule's price — credits the user's wallet
+ */
+export const RecordAttentionChargeParams = zod.object({
+  id: zod.coerce.string().uuid(),
+});
+
+export const recordAttentionChargeBodyAdvertiserNameMax = 120;
+
+export const RecordAttentionChargeBody = zod.object({
+  advertiserName: zod
+    .string()
+    .min(1)
+    .max(recordAttentionChargeBodyAdvertiserNameMax),
+  priceCents: zod
+    .number()
+    .min(1)
+    .optional()
+    .describe("Charge in cents. Defaults to the rule's priceCents."),
+});
+
+/**
  * @summary Aggregate dashboard stats
  */
 export const GetDashboardSummaryResponse = zod.object({

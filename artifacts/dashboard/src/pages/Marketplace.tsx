@@ -5,10 +5,14 @@ import {
   useCreateMarketplaceListing,
   useUpdateMarketplaceListing,
   useDeleteMarketplaceListing,
-  MarketplaceListing
+  useRecordMarketplaceSale,
+  MarketplaceListing,
+  getGetWalletQueryKey,
+  getListEarningEventsQueryKey,
+  getGetDashboardSummaryQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Store, Plus, Pencil, Trash2, Tag, FileText, TrendingUp } from "lucide-react";
+import { Store, Plus, Pencil, Trash2, Tag, FileText, TrendingUp, DollarSign } from "lucide-react";
 import {
   ResponsiveContainer,
   BarChart,
@@ -46,6 +50,7 @@ export default function Marketplace() {
   const createListing = useCreateMarketplaceListing();
   const updateListing = useUpdateMarketplaceListing();
   const deleteListing = useDeleteMarketplaceListing();
+  const recordSale = useRecordMarketplaceSale();
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingListing, setEditingListing] = useState<MarketplaceListing | null>(null);
@@ -120,6 +125,28 @@ export default function Marketplace() {
           toast.success(listing.active ? "Listing hidden" : "Listing live");
         }
       }
+    );
+  };
+
+  const handleRecordSale = (listing: MarketplaceListing) => {
+    if (!listing.active) {
+      toast.error("Make this listing live before recording a sale.");
+      return;
+    }
+    const buyers = ["Acme Research", "Polaris Insights", "Northwind Analytics", "Civic Lab"];
+    const buyer = buyers[Math.floor(Math.random() * buyers.length)];
+    recordSale.mutate(
+      { id: listing.id, data: { buyerName: buyer } },
+      {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: getListMarketplaceListingsQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getGetWalletQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getListEarningEventsQueryKey({ limit: 25 }) });
+          queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+          toast.success(`${buyer} bought "${listing.category}" for $${(listing.priceCents / 100).toFixed(2)}`);
+        },
+        onError: () => toast.error("Could not record sale"),
+      },
     );
   };
 
@@ -268,6 +295,16 @@ export default function Marketplace() {
                         onCheckedChange={() => handleToggleActive(listing)} 
                       />
                     </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleRecordSale(listing)}
+                      disabled={!listing.active || recordSale.isPending}
+                      title="Simulate a sale of this listing"
+                    >
+                      <DollarSign className="h-4 w-4 mr-1" />
+                      Sell
+                    </Button>
                     <Button variant="ghost" size="icon" onClick={() => handleOpenDialog(listing)}>
                       <Pencil className="h-4 w-4" />
                     </Button>

@@ -16,6 +16,7 @@ tags:
   - name: marketplace
   - name: agent
   - name: dashboard
+  - name: wallet
 paths:
   /healthz:
     get:
@@ -369,6 +370,115 @@ paths:
         "204": { description: Deleted }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /wallet:
+    get:
+      operationId: getWallet
+      tags: [wallet]
+      summary: Wallet balance, lifetime totals, and connected payout method
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/Wallet" } } }
+
+  /wallet/events:
+    get:
+      operationId: listEarningEvents
+      tags: [wallet]
+      summary: Recent earning events (who paid, what was bought, at what price)
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/EarningEvent" }
+
+  /wallet/payouts:
+    get:
+      operationId: listPayouts
+      tags: [wallet]
+      summary: Payout history
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Payout" }
+    post:
+      operationId: requestPayout
+      tags: [wallet]
+      summary: Withdraw available balance to the connected payout method
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/PayoutRequest" } } }
+      responses:
+        "201":
+          description: Created
+          content: { application/json: { schema: { $ref: "#/components/schemas/Payout" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /wallet/payout-method:
+    post:
+      operationId: connectPayoutMethod
+      tags: [wallet]
+      summary: Onboard / connect a payout destination (Stripe Connect or bank)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/PayoutMethodConnect" } } }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/PayoutMethod" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+    delete:
+      operationId: disconnectPayoutMethod
+      tags: [wallet]
+      summary: Remove the connected payout method
+      responses:
+        "204": { description: Disconnected }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /marketplace/listings/{id}/sales:
+    parameters:
+      - $ref: "#/components/parameters/IdPath"
+    post:
+      operationId: recordMarketplaceSale
+      tags: [marketplace]
+      summary: Record a sale of a listing's data — credits the user's wallet
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/MarketplaceSaleCreate" } } }
+      responses:
+        "201":
+          description: Created
+          content: { application/json: { schema: { $ref: "#/components/schemas/EarningEvent" } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /attention/rules/{id}/charges:
+    parameters:
+      - $ref: "#/components/parameters/IdPath"
+    post:
+      operationId: recordAttentionCharge
+      tags: [attention]
+      summary: Record an advertiser paying an attention rule's price — credits the user's wallet
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AttentionChargeCreate" } } }
+      responses:
+        "201":
+          description: Created
+          content: { application/json: { schema: { $ref: "#/components/schemas/EarningEvent" } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
   /dashboard/summary:
     get:
       operationId: getDashboardSummary
@@ -639,6 +749,87 @@ components:
           type: array
           items: { $ref: "#/components/schemas/AttentionEarningsPoint" }
       required: [totalCents, currency, points]
+
+    PayoutMethod:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string, enum: [stripe, bank, paypal] }
+        label: { type: string }
+        last4: { type: string, nullable: true }
+        status: { type: string, enum: [pending, connected] }
+        providerAccountId: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+      required: [id, type, label, status, createdAt]
+    PayoutMethodConnect:
+      type: object
+      properties:
+        type: { type: string, enum: [stripe, bank, paypal] }
+        label: { type: string, minLength: 1, maxLength: 120 }
+        last4: { type: string, minLength: 2, maxLength: 4, nullable: true }
+      required: [type, label]
+
+    EarningEvent:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        source: { type: string, enum: [attention, marketplace] }
+        sourceId: { type: string, format: uuid, nullable: true }
+        payerName: { type: string }
+        description: { type: string }
+        amountCents: { type: integer }
+        createdAt: { type: string, format: date-time }
+      required: [id, source, payerName, description, amountCents, createdAt]
+
+    Payout:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        amountCents: { type: integer }
+        status: { type: string, enum: [pending, paid, failed] }
+        destinationLabel: { type: string }
+        failureReason: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        completedAt: { type: string, format: date-time, nullable: true }
+      required: [id, amountCents, status, destinationLabel, createdAt]
+    PayoutRequest:
+      type: object
+      properties:
+        amountCents: { type: integer, minimum: 100, description: "Amount to withdraw, in cents. Minimum $1.00." }
+      required: [amountCents]
+
+    Wallet:
+      type: object
+      properties:
+        balanceCents: { type: integer, description: "Available balance ready to withdraw" }
+        lifetimeEarnedCents: { type: integer }
+        pendingPayoutCents: { type: integer }
+        currency: { type: string }
+        payoutMethod:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/PayoutMethod"
+      required: [balanceCents, lifetimeEarnedCents, pendingPayoutCents, currency]
+
+    MarketplaceSaleCreate:
+      type: object
+      properties:
+        buyerName: { type: string, minLength: 1, maxLength: 120 }
+        priceCents:
+          type: integer
+          minimum: 1
+          description: "Sale price in cents. Defaults to the listing's askingPriceCents."
+      required: [buyerName]
+
+    AttentionChargeCreate:
+      type: object
+      properties:
+        advertiserName: { type: string, minLength: 1, maxLength: 120 }
+        priceCents:
+          type: integer
+          minimum: 1
+          description: "Charge in cents. Defaults to the rule's priceCents."
+      required: [advertiserName]
 
     DashboardSummary:
       type: object

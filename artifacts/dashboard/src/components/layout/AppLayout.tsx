@@ -6,6 +6,7 @@ import {
   Eye, 
   Database, 
   Store, 
+  Wallet,
   Settings,
   Menu,
   ChevronRight
@@ -22,6 +23,7 @@ const NAV_ITEMS = [
   { href: "/attention", label: "Attention Rules", icon: Eye },
   { href: "/vault", label: "Data Vault", icon: Database },
   { href: "/marketplace", label: "Marketplace", icon: Store },
+  { href: "/wallet", label: "Wallet", icon: Wallet },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 

@@ -3,12 +3,16 @@ import {
   attentionEarningsTable,
   attentionRulesTable,
   db,
+  earningEventsTable,
   marketplaceListingsTable,
+  payoutMethodsTable,
+  payoutsTable,
   pool,
   usersTable,
   vaultActivityTable,
   vaultConnectionsTable,
 } from "./index";
+import { eq } from "drizzle-orm";
 
 async function seed() {
   console.log("Seeding The Anti-Platform demo data…");
@@ -138,7 +142,7 @@ async function seed() {
   ]);
 
   // 5. Marketplace listings
-  await db.insert(marketplaceListingsTable).values([
+  const listings = await db.insert(marketplaceListingsTable).values([
     {
       userId: user.id,
       category: "purchase-history",
@@ -166,7 +170,12 @@ async function seed() {
       dataSoldCount: 3,
       revenueCents: 2400,
     },
-  ]);
+  ]).returning();
+
+  const attentionRules = await db
+    .select()
+    .from(attentionRulesTable)
+    .where(eq(attentionRulesTable.userId, user.id));
 
   // 6. Agent preferences
   await db.insert(agentPreferencesTable).values({
@@ -207,6 +216,93 @@ async function seed() {
     });
   }
   await db.insert(attentionEarningsTable).values(earnings);
+
+  // 8. Wallet — synthesize earning events that mirror existing aggregates so
+  //    the wallet shows a real, withdrawable balance for the demo user.
+  const buyers = [
+    "Acme Research",
+    "Polaris Insights",
+    "Northwind Analytics",
+    "Civic Lab",
+    "Quanta Studios",
+    "Helix Data Co.",
+  ];
+  const advertisers = [
+    "Patagonia",
+    "Stripe",
+    "Linear",
+    "Notion",
+    "Arc Browser",
+  ];
+  const events: typeof earningEventsTable.$inferInsert[] = [];
+
+  // Marketplace earning events — N = dataSoldCount per listing, evenly priced
+  // (revenueCents / dataSoldCount), spread across the last 60 days.
+  for (const l of listings) {
+    if (l.dataSoldCount <= 0) continue;
+    const per = Math.round(l.revenueCents / l.dataSoldCount);
+    for (let i = 0; i < l.dataSoldCount; i++) {
+      const buyer = buyers[(i + l.category.length) % buyers.length];
+      const daysAgo = Math.round((i / Math.max(1, l.dataSoldCount - 1)) * 60);
+      events.push({
+        userId: user.id,
+        source: "marketplace",
+        sourceId: l.id,
+        payerName: buyer,
+        description: `Sold "${l.category}" data to ${buyer}`,
+        amountCents: per,
+        createdAt: new Date(now - daysAgo * 24 * 60 * 60 * 1000),
+      });
+    }
+  }
+
+  // Attention earning events — one per "charge" rule per recent day with the
+  // rule's price, mapped to a rotating advertiser. This gives each rule
+  // visible payment history.
+  const chargeRules = attentionRules.filter(
+    (r) => r.action === "charge" && r.active && r.priceCents > 0,
+  );
+  for (let i = 0; i < 12; i++) {
+    for (let j = 0; j < chargeRules.length; j++) {
+      const r = chargeRules[j];
+      const advertiser = advertisers[(i + j) % advertisers.length];
+      events.push({
+        userId: user.id,
+        source: "attention",
+        sourceId: r.id,
+        payerName: advertiser,
+        description: `${advertiser} paid for rule "${r.name}"`,
+        amountCents: r.priceCents,
+        createdAt: new Date(now - i * 36 * 60 * 60 * 1000),
+      });
+    }
+  }
+  if (events.length > 0) {
+    await db.insert(earningEventsTable).values(events);
+  }
+
+  // 9. A pre-connected payout method + one historical payout so the demo
+  //    shows what "after withdrawing" looks like.
+  const [method] = await db
+    .insert(payoutMethodsTable)
+    .values({
+      userId: user.id,
+      type: "stripe",
+      label: "Stripe Connect (Express)",
+      last4: "4242",
+      status: "connected",
+      providerAccountId: "acct_demo_ada",
+    })
+    .returning();
+
+  await db.insert(payoutsTable).values({
+    userId: user.id,
+    payoutMethodId: method.id,
+    amountCents: 5000,
+    destinationLabel: `${method.label} •••• ${method.last4}`,
+    status: "paid",
+    completedAt: new Date(now - 7 * 24 * 60 * 60 * 1000),
+  });
 
   console.log(
     `Seed complete: ${connections.length} connections, 5 rules, 3 listings, ${earnings.length} days of earnings.`,
