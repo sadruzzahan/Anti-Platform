@@ -90,20 +90,41 @@ without the key. Always query by the hash, never by the encrypted column.
 
 ### Backfilling legacy plaintext data
 
-`pnpm --filter @workspace/db migrate` runs an integrated backfill step after
-applying schema migrations. On every deploy it scans for legacy
-`vault_connections.external_account_id` (the pre-encryption column) and, if
-found, encrypts each row in-place into `external_account_id_encrypted` plus
-`external_account_id_hash`. The step is idempotent and a no-op once the
-legacy column has been dropped. Workflow for promoting an older snapshot:
+`pnpm --filter @workspace/db migrate` runs an integrated **pre-migrate**
+backfill step BEFORE applying drizzle migrations. The ordering matters:
+drizzle's node-postgres migrator wraps every pending migration in a single
+transaction, and migration `0003_drop_legacy_plaintext.sql` contains
+SQL-level parity guards that `RAISE EXCEPTION` if any row still has
+plaintext but no ciphertext. If we let drizzle run end-to-end on a legacy
+DB, that exception would roll back every other pending migration too. So
+`migrate.ts`:
+
+1. Detects legacy plaintext columns (`vault_connections.external_account_id`,
+   `agent_preferences.{goals, values, filters}`) via `information_schema`.
+2. Idempotently `ADD COLUMN IF NOT EXISTS` for the matching encrypted
+   columns.
+3. Encrypts each legacy row in-place into the encrypted columns (and the
+   `external_account_id_hash` blind index for vault rows).
+4. Hands off to drizzle `migrate()`. `0000`'s `ADD COLUMN IF NOT EXISTS`
+   no-ops; `0003`'s parity guards see ciphertext present and drop the
+   legacy plaintext columns cleanly.
+
+The pre-migrate step is idempotent and a no-op once the legacy columns
+have been dropped, and short-circuits entirely on fresh DBs (table
+doesn't exist yet → nothing to backfill). Workflow for promoting an
+older snapshot:
 
 1. Restore the snapshot, then set `DATA_ENCRYPTION_KEY` on the target env.
-2. Run `pnpm --filter @workspace/db migrate` — schema migrations + backfill
-   run in one shot. Watch for the `[migrate] vault encryption backfill:
-   encrypted N row(s)` log line.
-3. Verify `SELECT count(*) FROM vault_connections WHERE
+2. Run `pnpm --filter @workspace/db migrate`. Watch for log lines like
+   `[migrate] vault encryption pre-backfill: encrypting N legacy row(s)`
+   and `[migrate] agent prefs encryption pre-backfill: encrypted N value(s)`.
+3. Verify legacy columns are gone:
+   `\d vault_connections` should show only `external_account_id_encrypted`
+   and `external_account_id_hash`; `\d agent_preferences` should show
+   only `goals_encrypted`, `values_encrypted`, `filters_encrypted`.
+4. Verify ciphertext present:
+   `SELECT count(*) FROM vault_connections WHERE
    external_account_id_encrypted IS NULL` returns 0.
-4. Drop the legacy column with a follow-up migration.
 
 ### Key rotation procedure
 

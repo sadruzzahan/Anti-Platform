@@ -8,6 +8,16 @@ import { assertEncryptionConfigured, blindIndex, encrypt } from "./encryption";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+async function tableExists(table: string): Promise<boolean> {
+  const r = await db.execute<{ exists: boolean }>(sql`
+    SELECT EXISTS(
+      SELECT 1 FROM information_schema.tables
+       WHERE table_schema = 'public' AND table_name = ${table}
+    ) AS exists
+  `);
+  return Boolean(r.rows?.[0]?.exists);
+}
+
 async function columnExists(table: string, column: string): Promise<boolean> {
   const r = await db.execute<{ exists: boolean }>(sql`
     SELECT EXISTS(
@@ -21,65 +31,69 @@ async function columnExists(table: string, column: string): Promise<boolean> {
 }
 
 /**
- * Encrypt any legacy plaintext `vault_connections.external_account_id` rows
- * in-place. Runs after schema migrations on every deploy; no-op once the
- * legacy column is dropped.
+ * On legacy DBs (created with `drizzle-kit push` before encryption was
+ * introduced), the encrypted columns don't exist yet. Drizzle's migrator wraps
+ * every pending migration in a single transaction, so we can't rely on the
+ * 0000 baseline adding the encrypted columns and then run the backfill before
+ * the destructive 0003 migration commits — a parity-check failure in 0003
+ * would roll back 0000-0002 too. Instead, we pre-create the encrypted columns
+ * (idempotent) and run the backfill BEFORE invoking drizzle migrate. Drizzle's
+ * subsequent `ADD COLUMN IF NOT EXISTS` statements then no-op, and 0003's
+ * parity guards see ciphertext present and drop the legacy columns cleanly.
+ *
+ * On fresh DBs the legacy tables/columns don't exist, so this whole step
+ * short-circuits and is a no-op.
  */
-async function backfillVaultEncryption() {
-  if (!(await columnExists("vault_connections", "external_account_id"))) return;
+async function preMigrateBackfill() {
+  if (!(await tableExists("vault_connections"))) return;
 
-  const rows = await db.execute<{ id: string; plaintext: string }>(sql`
-    SELECT id::text, external_account_id AS plaintext
-      FROM vault_connections
-     WHERE external_account_id IS NOT NULL
-       AND external_account_id_encrypted IS NULL
-  `);
-  const pending = rows.rows ?? [];
-  if (!pending.length) {
-    console.log("[migrate] vault encryption backfill: no legacy rows to migrate");
-    return;
-  }
-  console.log(
-    `[migrate] vault encryption backfill: encrypting ${pending.length} legacy row(s)`,
-  );
-  for (const row of pending) {
-    const enc = encrypt(row.plaintext);
-    const hash = blindIndex(row.plaintext);
+  if (await columnExists("vault_connections", "external_account_id")) {
     await db.execute(sql`
-      UPDATE vault_connections
-         SET external_account_id_encrypted = ${enc},
-             external_account_id_hash = ${hash}
-       WHERE id = ${row.id}::uuid
+      ALTER TABLE "vault_connections"
+        ADD COLUMN IF NOT EXISTS "external_account_id_encrypted" text
     `);
+    await db.execute(sql`
+      ALTER TABLE "vault_connections"
+        ADD COLUMN IF NOT EXISTS "external_account_id_hash" text
+    `);
+    const rows = await db.execute<{ id: string; plaintext: string }>(sql`
+      SELECT id::text, external_account_id AS plaintext
+        FROM vault_connections
+       WHERE external_account_id IS NOT NULL
+         AND external_account_id_encrypted IS NULL
+    `);
+    const pending = rows.rows ?? [];
+    if (pending.length > 0) {
+      console.log(
+        `[migrate] vault encryption pre-backfill: encrypting ${pending.length} legacy row(s)`,
+      );
+      for (const row of pending) {
+        const enc = encrypt(row.plaintext);
+        const hash = blindIndex(row.plaintext);
+        await db.execute(sql`
+          UPDATE vault_connections
+             SET external_account_id_encrypted = ${enc},
+                 external_account_id_hash = ${hash}
+           WHERE id = ${row.id}::uuid
+        `);
+      }
+    }
   }
-  console.log(
-    `[migrate] vault encryption backfill: encrypted ${pending.length} row(s)`,
-  );
-}
 
-/**
- * Encrypt agent_preferences.goals/values/filters from legacy plaintext jsonb
- * into the new ciphertext columns. Idempotent + no-op once plaintext columns
- * are dropped.
- */
-async function backfillAgentEncryption() {
+  if (!(await tableExists("agent_preferences"))) return;
   const cols: Array<["goals" | "values" | "filters", string]> = [
     ["goals", "goals_encrypted"],
     ["values", "values_encrypted"],
     ["filters", "filters_encrypted"],
   ];
-
-  // Skip entirely if the new ciphertext columns aren't present yet (shouldn't
-  // happen post-migrate, but guards against partial deploys).
+  // Add encrypted columns up-front so we can populate them before drizzle's
+  // 0003 destructive pass.
   for (const [, encCol] of cols) {
-    if (!(await columnExists("agent_preferences", encCol))) {
-      console.log(
-        `[migrate] agent prefs encryption backfill: ${encCol} column missing, skipping`,
-      );
-      return;
-    }
+    await db.execute(sql`
+      ALTER TABLE "agent_preferences"
+        ADD COLUMN IF NOT EXISTS ${sql.identifier(encCol)} text
+    `);
   }
-
   let total = 0;
   for (const [plainCol, encCol] of cols) {
     if (!(await columnExists("agent_preferences", plainCol))) continue;
@@ -101,66 +115,8 @@ async function backfillAgentEncryption() {
   }
   if (total > 0) {
     console.log(
-      `[migrate] agent prefs encryption backfill: encrypted ${total} value(s)`,
+      `[migrate] agent prefs encryption pre-backfill: encrypted ${total} value(s)`,
     );
-  } else {
-    console.log("[migrate] agent prefs encryption backfill: nothing to do");
-  }
-}
-
-/**
- * Final cleanup: drop legacy plaintext columns once parity with their
- * encrypted counterparts is verified. Refuses to drop a column if any row
- * still has plaintext but no ciphertext (shouldn't happen post-backfill, but
- * fails loudly if it does so an operator can investigate before data is
- * destroyed). Idempotent.
- */
-async function dropLegacyPlaintextColumns() {
-  // vault_connections.external_account_id (paired with _encrypted)
-  if (await columnExists("vault_connections", "external_account_id")) {
-    const stragglers = await db.execute<{ count: string }>(sql`
-      SELECT COUNT(*)::text AS count
-        FROM vault_connections
-       WHERE external_account_id IS NOT NULL
-         AND external_account_id_encrypted IS NULL
-    `);
-    const n = Number(stragglers.rows?.[0]?.count ?? 0);
-    if (n > 0) {
-      throw new Error(
-        `[migrate] refusing to drop vault_connections.external_account_id: ${n} row(s) have plaintext but no ciphertext. Re-run migrate or investigate.`,
-      );
-    }
-    await db.execute(
-      sql`ALTER TABLE vault_connections DROP COLUMN IF EXISTS external_account_id`,
-    );
-    console.log(
-      "[migrate] dropped legacy column vault_connections.external_account_id",
-    );
-  }
-
-  // agent_preferences.{goals,values,filters} (paired with _encrypted)
-  for (const [plainCol, encCol] of [
-    ["goals", "goals_encrypted"],
-    ["values", "values_encrypted"],
-    ["filters", "filters_encrypted"],
-  ] as const) {
-    if (!(await columnExists("agent_preferences", plainCol))) continue;
-    const stragglers = await db.execute<{ count: string }>(sql`
-      SELECT COUNT(*)::text AS count
-        FROM agent_preferences
-       WHERE ${sql.identifier(plainCol)} IS NOT NULL
-         AND ${sql.identifier(encCol)} IS NULL
-    `);
-    const n = Number(stragglers.rows?.[0]?.count ?? 0);
-    if (n > 0) {
-      throw new Error(
-        `[migrate] refusing to drop agent_preferences.${plainCol}: ${n} row(s) have plaintext but no ciphertext.`,
-      );
-    }
-    await db.execute(
-      sql`ALTER TABLE agent_preferences DROP COLUMN IF EXISTS ${sql.identifier(plainCol)}`,
-    );
-    console.log(`[migrate] dropped legacy column agent_preferences.${plainCol}`);
   }
 }
 
@@ -169,14 +125,13 @@ async function main() {
   const migrationsFolder = path.resolve(__dirname, "..", "migrations");
   const start = Date.now();
   console.log(`[migrate] applying migrations from ${migrationsFolder}`);
-  // Migrations are written to be idempotent on any starting state (CREATE
-  // TABLE IF NOT EXISTS, ADD COLUMN IF NOT EXISTS, CREATE INDEX IF NOT
-  // EXISTS, FK guards via DO blocks). Safe on fresh and legacy push-based
-  // DBs alike — no baseline-stamping required.
+
+  // Pre-migrate: on legacy DBs, encrypt plaintext data BEFORE the destructive
+  // 0003 drops run inside drizzle's single-transaction migration session.
+  await preMigrateBackfill();
+
   await migrate(db, { migrationsFolder });
-  await backfillVaultEncryption();
-  await backfillAgentEncryption();
-  await dropLegacyPlaintextColumns();
+
   console.log(`[migrate] complete in ${Date.now() - start}ms`);
 }
 
