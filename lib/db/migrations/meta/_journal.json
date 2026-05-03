@@ -15,6 +15,13 @@
       "when": 1777774247932,
       "tag": "0001_wide_green_goblin",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1777775000000,
+      "tag": "0002_encrypt_agent_preferences",
+      "breakpoints": true
     }
   ]
 }

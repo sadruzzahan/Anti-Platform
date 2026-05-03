@@ -1,3 +1,4 @@
+import { encrypt } from "./encryption";
 import {
   agentPreferencesTable,
   attentionEarningsTable,
@@ -177,24 +178,27 @@ async function seed() {
     .from(attentionRulesTable)
     .where(eq(attentionRulesTable.userId, user.id));
 
-  // 6. Agent preferences
+  // 6. Agent preferences (sensitive arrays stored encrypted at rest)
+  const goals = [
+    "Protect deep focus during work hours",
+    "Maximize income from data without compromising privacy",
+    "Surface only signal, never noise",
+  ];
+  const values = [
+    "Privacy by default",
+    "Transparency over convenience",
+    "Time is more valuable than money",
+  ];
+  const filters = [
+    "No political ads",
+    "No engagement-bait headlines",
+    "Block dark patterns",
+  ];
   await db.insert(agentPreferencesTable).values({
     userId: user.id,
-    goals: [
-      "Protect deep focus during work hours",
-      "Maximize income from data without compromising privacy",
-      "Surface only signal, never noise",
-    ],
-    values: [
-      "Privacy by default",
-      "Transparency over convenience",
-      "Time is more valuable than money",
-    ],
-    filters: [
-      "No political ads",
-      "No engagement-bait headlines",
-      "Block dark patterns",
-    ],
+    goalsEncrypted: encrypt(JSON.stringify(goals)),
+    valuesEncrypted: encrypt(JSON.stringify(values)),
+    filtersEncrypted: encrypt(JSON.stringify(filters)),
     tone: "direct",
   });
 

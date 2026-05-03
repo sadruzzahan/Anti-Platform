@@ -2,13 +2,15 @@ import {
   pgTable,
   uuid,
   text,
-  jsonb,
   integer,
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { usersTable } from "./users";
 
+// goals/values/filters are user-authored, sensitive personal data (life
+// goals, values, content filters). Stored as AES-256-GCM ciphertext of the
+// JSON-encoded array; the API decrypts on read and encrypts on write.
 export const agentPreferencesTable = pgTable(
   "agent_preferences",
   {
@@ -16,9 +18,9 @@ export const agentPreferencesTable = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => usersTable.id, { onDelete: "cascade" }),
-    goals: jsonb("goals").$type<string[]>().notNull().default([]),
-    values: jsonb("values").$type<string[]>().notNull().default([]),
-    filters: jsonb("filters").$type<string[]>().notNull().default([]),
+    goalsEncrypted: text("goals_encrypted"),
+    valuesEncrypted: text("values_encrypted"),
+    filtersEncrypted: text("filters_encrypted"),
     tone: text("tone").notNull().default("direct"),
     hourlyRateCents: integer("hourly_rate_cents").notNull().default(0),
     minimumEngagementMinutes: integer("minimum_engagement_minutes")
@@ -33,5 +35,6 @@ export const agentPreferencesTable = pgTable(
   }),
 );
 
-export type AgentPreferences = typeof agentPreferencesTable.$inferSelect;
-export type InsertAgentPreferences = typeof agentPreferencesTable.$inferInsert;
+export type AgentPreferencesRow = typeof agentPreferencesTable.$inferSelect;
+export type InsertAgentPreferencesRow =
+  typeof agentPreferencesTable.$inferInsert;
