@@ -10,10 +10,14 @@ import runtimeErrorOverlay from "@replit/vite-plugin-runtime-error-modal";
  * is happy with sensible defaults so CI doesn't have to know dev port pinning.
  */
 function resolveEnv(command: "build" | "serve") {
+  const argv = process.argv.join(" ");
+  const isViteDevInvocation =
+    process.env.npm_lifecycle_event === "dev" ||
+    /\bvite(\s+dev)?\b/.test(argv);
   const isDev =
     command === "serve" &&
     process.env.NODE_ENV !== "production" &&
-    process.env.npm_lifecycle_event === "dev";
+    isViteDevInvocation;
   const rawPort = process.env.PORT;
   const basePath = process.env.BASE_PATH ?? (isDev ? undefined : "/app/");
 

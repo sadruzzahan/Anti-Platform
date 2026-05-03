@@ -18,10 +18,18 @@ function resolveEnv(command: "build" | "serve") {
   // Only the actual `pnpm dev` / `vite dev` invocation needs strict env.
   // Static config loaders (knip, IDE tools) and `vite build` / `preview`
   // get safe defaults.
+  // Detect a real `vite dev` invocation: either via `pnpm run dev`
+  // (npm_lifecycle_event === "dev") or by direct CLI invocation
+  // (`vite` / `vite dev` somewhere in argv). Static loaders like Knip and
+  // IDE tools fall through to safe defaults instead of throwing.
+  const argv = process.argv.join(" ");
+  const isViteDevInvocation =
+    process.env.npm_lifecycle_event === "dev" ||
+    /\bvite(\s+dev)?\b/.test(argv);
   const isDev =
     command === "serve" &&
     process.env.NODE_ENV !== "production" &&
-    process.env.npm_lifecycle_event === "dev";
+    isViteDevInvocation;
   const rawPort = process.env.PORT;
   const basePath = process.env.BASE_PATH ?? (isDev ? undefined : "/");
 
