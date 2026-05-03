@@ -1,0 +1,270 @@
+import { ReplitConnectors } from "@replit/connectors-sdk";
+
+export type SupportedProvider = "gmail" | "github" | "discord";
+
+export const PROVIDER_TO_PLATFORM: Record<SupportedProvider, string> = {
+  gmail: "google",
+  github: "github",
+  discord: "discord",
+};
+
+export const SUPPORTED_PROVIDERS: SupportedProvider[] = [
+  "gmail",
+  "github",
+  "discord",
+];
+
+const CONNECTOR_NAMES: Record<SupportedProvider, string[]> = {
+  gmail: ["google-mail", "gmail"],
+  github: ["github"],
+  discord: ["discord"],
+};
+
+export interface IntegrationProfile {
+  externalAccountId: string;
+  accountLabel: string;
+  dataPointsCount: number;
+  details: Record<string, unknown>;
+}
+
+const connectors = new ReplitConnectors();
+
+async function proxyJson<T = unknown>(
+  connectorName: string,
+  path: string,
+): Promise<T> {
+  const res = await connectors.proxy(connectorName, path, { method: "GET" });
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(
+      `Provider request failed (${res.status}): ${text.slice(0, 200)}`,
+    );
+  }
+  return (await res.json()) as T;
+}
+
+const PROBE_PATH: Record<SupportedProvider, string> = {
+  gmail: "/gmail/v1/users/me/labels",
+  github: "/user",
+  discord: "/api/users/@me",
+};
+
+const availabilityCache = new Map<
+  SupportedProvider,
+  { value: boolean; expiresAt: number }
+>();
+const CACHE_TTL_MS = 30_000;
+
+export async function isProviderAvailable(
+  provider: SupportedProvider,
+): Promise<boolean> {
+  const cached = availabilityCache.get(provider);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
+
+  const names = CONNECTOR_NAMES[provider];
+  let available = false;
+  for (const name of names) {
+    try {
+      const res = await connectors.proxy(name, PROBE_PATH[provider], {
+        method: "GET",
+      });
+      if (res.status !== 401) {
+        await res.text().catch(() => "");
+        available = true;
+        break;
+      }
+      await res.text().catch(() => "");
+    } catch {
+      /* try next name */
+    }
+  }
+  availabilityCache.set(provider, {
+    value: available,
+    expiresAt: Date.now() + CACHE_TTL_MS,
+  });
+  return available;
+}
+
+export async function fetchProviderProfile(
+  provider: SupportedProvider,
+): Promise<IntegrationProfile> {
+  if (provider === "gmail") {
+    const labels = await proxyJson<{
+      labels: Array<{
+        id: string;
+        name: string;
+        type: "system" | "user";
+      }>;
+    }>("google-mail", "/gmail/v1/users/me/labels");
+    const total = labels.labels?.length ?? 0;
+    const userLabels =
+      labels.labels?.filter((l) => l.type === "user").length ?? 0;
+    const systemLabels = total - userLabels;
+    const externalAccountId =
+      labels.labels?.find((l) => l.id === "INBOX")?.id ?? "gmail-account";
+    return {
+      externalAccountId,
+      accountLabel: `Gmail (${total} labels)`,
+      dataPointsCount: total,
+      details: { totalLabels: total, userLabels, systemLabels },
+    };
+  }
+
+  if (provider === "github") {
+    const user = await proxyJson<{
+      id: number;
+      login: string;
+      public_repos: number;
+      followers: number;
+      following: number;
+      public_gists: number;
+    }>("github", "/user");
+    return {
+      externalAccountId: String(user.id),
+      accountLabel: `@${user.login}`,
+      dataPointsCount:
+        (user.public_repos ?? 0) +
+        (user.followers ?? 0) +
+        (user.following ?? 0) +
+        (user.public_gists ?? 0),
+      details: {
+        public_repos: user.public_repos,
+        followers: user.followers,
+        following: user.following,
+        public_gists: user.public_gists,
+      },
+    };
+  }
+
+  if (provider === "discord") {
+    const me = await proxyJson<{
+      id: string;
+      username: string;
+      global_name?: string;
+      discriminator?: string;
+    }>("discord", "/api/users/@me");
+    let guildCount = 0;
+    let connectionsCount = 0;
+    try {
+      const guilds = await proxyJson<Array<{ id: string }>>(
+        "discord",
+        "/api/users/@me/guilds",
+      );
+      guildCount = guilds.length;
+    } catch {}
+    try {
+      const conns = await proxyJson<Array<{ id: string }>>(
+        "discord",
+        "/api/users/@me/connections",
+      );
+      connectionsCount = conns.length;
+    } catch {}
+    const handle = me.global_name ?? me.username;
+    return {
+      externalAccountId: me.id,
+      accountLabel: `@${handle}`,
+      dataPointsCount: guildCount + connectionsCount,
+      details: {
+        username: me.username,
+        global_name: me.global_name,
+        guildCount,
+        linkedConnections: connectionsCount,
+      },
+    };
+  }
+
+  throw new Error(`Unsupported provider: ${provider}`);
+}
+
+export type RevocationStatus =
+  | { status: "revoked"; provider: SupportedProvider }
+  | {
+      status: "unsupported";
+      provider: SupportedProvider;
+      reason: string;
+      revocationUrl: string;
+    }
+  | { status: "failed"; provider: SupportedProvider; reason: string };
+
+const REPLIT_CONNECTIONS_URL = "https://replit.com/account#connections";
+
+/**
+ * Attempt to revoke the upstream OAuth grant for the given provider.
+ *
+ * Replit-managed connectors hold the OAuth client_id/client_secret at the
+ * platform level, not inside this app. That asymmetry means:
+ *
+ * - Google: revocation is an open endpoint that accepts just the access
+ *   token — we call it directly and the grant is genuinely revoked at
+ *   Google's end. (status=revoked)
+ * - GitHub & Discord: per-token revoke requires HTTP Basic auth with the
+ *   OAuth app's client_id + client_secret, which the proxy does not expose.
+ *   We cannot programmatically revoke from inside this Repl. The local
+ *   connection row IS deleted, and the user is directed to fully revoke
+ *   at https://replit.com/account#connections. (status=unsupported)
+ *
+ * The frontend surfaces the returned status verbatim so the user is told
+ * the truth about what happened upstream.
+ */
+export async function revokeProviderGrant(
+  provider: SupportedProvider,
+): Promise<RevocationStatus> {
+  if (provider === "gmail") {
+    try {
+      const headers = await connectors.getProxyHeaders("google-mail");
+      const auth = headers["Authorization"] || headers["authorization"];
+      const token = auth?.replace(/^Bearer\s+/i, "");
+      if (!token) {
+        return {
+          status: "failed",
+          provider,
+          reason: "No active access token to revoke.",
+        };
+      }
+      const res = await fetch(
+        `https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(token)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        },
+      );
+      if (res.ok) {
+        availabilityCache.delete(provider);
+        return { status: "revoked", provider };
+      }
+      const body = await res.text().catch(() => "");
+      return {
+        status: "failed",
+        provider,
+        reason: `Google rejected revoke (${res.status}): ${body.slice(0, 120)}`,
+      };
+    } catch (err) {
+      return {
+        status: "failed",
+        provider,
+        reason: (err as Error).message,
+      };
+    }
+  }
+
+  if (provider === "github") {
+    availabilityCache.delete(provider);
+    return {
+      status: "unsupported",
+      provider,
+      revocationUrl: REPLIT_CONNECTIONS_URL,
+      reason:
+        "GitHub per-token revoke requires OAuth app credentials held by Replit. Local data is deleted — open the revoke link to fully revoke the OAuth grant.",
+    };
+  }
+
+  // discord
+  availabilityCache.delete(provider);
+  return {
+    status: "unsupported",
+    provider,
+    revocationUrl: REPLIT_CONNECTIONS_URL,
+    reason:
+      "Discord per-token revoke requires OAuth app credentials held by Replit. Local data is deleted — open the revoke link to fully revoke the OAuth grant.",
+  };
+}

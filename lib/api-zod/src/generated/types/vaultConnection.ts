@@ -15,4 +15,8 @@ export interface VaultConnection {
   status: VaultConnectionStatus;
   dataPointsCount: number;
   connectedAt: Date;
+  /** Replit-managed OAuth provider key (e.g. gmail, github, discord) */
+  provider?: string | null;
+  externalAccountId?: string | null;
+  lastSyncedAt?: Date | null;
 }

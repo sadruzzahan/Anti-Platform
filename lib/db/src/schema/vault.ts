@@ -22,6 +22,9 @@ export const vaultConnectionsTable = pgTable(
     connectedAt: timestamp("connected_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
+    provider: text("provider"),
+    externalAccountId: text("external_account_id"),
+    lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
   },
   (t) => ({
     userIdx: index("vault_connections_user_idx").on(t.userId),

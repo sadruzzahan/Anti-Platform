@@ -13,9 +13,26 @@ import {
 import { z } from "zod";
 import { badRequest, notFound, parseOrFail } from "../lib/respond";
 import { getDemoUserId } from "../lib/current-user";
+import {
+  fetchProviderProfile,
+  isProviderAvailable,
+  PROVIDER_TO_PLATFORM,
+  revokeProviderGrant,
+  SUPPORTED_PROVIDERS,
+  SupportedProvider,
+} from "../lib/integrations";
 
 const router: IRouter = Router();
 const idParam = z.object({ id: z.string().uuid() });
+const providerParam = z.object({
+  provider: z.enum(["gmail", "github", "discord"]),
+});
+
+const PROVIDER_DISPLAY: Record<SupportedProvider, string> = {
+  gmail: "Gmail",
+  github: "GitHub",
+  discord: "Discord",
+};
 
 router.get("/vault/connections", async (_req, res) => {
   const userId = await getDemoUserId();
@@ -101,23 +118,51 @@ router.delete("/vault/connections/:id", async (req, res) => {
   const p = idParam.safeParse(req.params);
   if (!p.success) return notFound(res);
   const userId = await getDemoUserId();
-  const [row] = await db
-    .delete(vaultConnectionsTable)
+  const existing = await db
+    .select()
+    .from(vaultConnectionsTable)
     .where(
       and(
         eq(vaultConnectionsTable.id, p.data.id),
         eq(vaultConnectionsTable.userId, userId),
       ),
     )
-    .returning({ id: vaultConnectionsTable.id, platform: vaultConnectionsTable.platform });
-  if (!row) return notFound(res);
+    .limit(1);
+  if (!existing.length) return notFound(res);
+  const conn = existing[0];
+
+  let revocation: Awaited<ReturnType<typeof revokeProviderGrant>> | null = null;
+  if (conn.provider) {
+    revocation = await revokeProviderGrant(conn.provider as SupportedProvider);
+  }
+
+  await db
+    .delete(vaultConnectionsTable)
+    .where(eq(vaultConnectionsTable.id, conn.id));
+
+  let activityMessage: string;
+  if (!conn.provider) {
+    activityMessage = `Removed ${conn.platform} connection.`;
+  } else {
+    const display = PROVIDER_DISPLAY[conn.provider as SupportedProvider];
+    if (revocation?.status === "revoked") {
+      activityMessage = `Revoked ${display} OAuth grant at upstream provider and removed connection.`;
+    } else if (revocation?.status === "unsupported") {
+      activityMessage = `Removed ${display} connection. Provider does not support programmatic token revoke — disconnect from your Replit account to fully revoke.`;
+    } else {
+      activityMessage = `Removed ${display} connection. Upstream revoke attempt failed: ${revocation?.reason ?? "unknown error"}.`;
+    }
+  }
   await db.insert(vaultActivityTable).values({
     userId,
-    platform: row.platform,
+    platform: conn.platform,
     eventType: "revoked",
-    message: `Removed ${row.platform} connection.`,
+    message: activityMessage,
   });
-  return res.status(204).send();
+  return res.json({
+    deleted: true,
+    revocation,
+  });
 });
 
 router.get("/vault/activity", async (req, res) => {
@@ -132,6 +177,142 @@ router.get("/vault/activity", async (req, res) => {
     .orderBy(desc(vaultActivityTable.createdAt))
     .limit(limit);
   return res.json(rows);
+});
+
+router.get("/vault/integrations", async (_req, res) => {
+  const results = await Promise.all(
+    SUPPORTED_PROVIDERS.map(async (provider) => ({
+      provider,
+      platform: PROVIDER_TO_PLATFORM[provider],
+      displayName: PROVIDER_DISPLAY[provider],
+      available: await isProviderAvailable(provider),
+    })),
+  );
+  return res.json(results);
+});
+
+router.post("/vault/integrations/:provider/connect", async (req, res) => {
+  const p = providerParam.safeParse(req.params);
+  if (!p.success) return badRequest(res, "Unsupported provider");
+  const provider = p.data.provider;
+  const userId = await getDemoUserId();
+  const platform = PROVIDER_TO_PLATFORM[provider];
+
+  let profile;
+  try {
+    profile = await fetchProviderProfile(provider);
+  } catch (err) {
+    return res.status(503).json({
+      error: `Could not reach ${PROVIDER_DISPLAY[provider]}. Make sure the integration is connected in Replit. (${(err as Error).message})`,
+    });
+  }
+
+  // Upsert: if a connection for this provider+externalAccountId already exists,
+  // update it instead of creating a duplicate.
+  const existing = await db
+    .select()
+    .from(vaultConnectionsTable)
+    .where(
+      and(
+        eq(vaultConnectionsTable.userId, userId),
+        eq(vaultConnectionsTable.provider, provider),
+        eq(vaultConnectionsTable.externalAccountId, profile.externalAccountId),
+      ),
+    )
+    .limit(1);
+
+  let row;
+  if (existing.length) {
+    [row] = await db
+      .update(vaultConnectionsTable)
+      .set({
+        accountLabel: profile.accountLabel,
+        status: "connected",
+        dataPointsCount: profile.dataPointsCount,
+        lastSyncedAt: new Date(),
+      })
+      .where(eq(vaultConnectionsTable.id, existing[0].id))
+      .returning();
+  } else {
+    [row] = await db
+      .insert(vaultConnectionsTable)
+      .values({
+        userId,
+        platform,
+        accountLabel: profile.accountLabel,
+        status: "connected",
+        dataPointsCount: profile.dataPointsCount,
+        provider,
+        externalAccountId: profile.externalAccountId,
+        lastSyncedAt: new Date(),
+      })
+      .returning();
+  }
+
+  await db.insert(vaultActivityTable).values({
+    userId,
+    connectionId: row.id,
+    platform,
+    eventType: "connected",
+    message: `Connected ${PROVIDER_DISPLAY[provider]} (${profile.accountLabel}). ${profile.dataPointsCount.toLocaleString()} data points imported.`,
+  });
+
+  return res.status(201).json(row);
+});
+
+router.post("/vault/connections/:id/sync", async (req, res) => {
+  const p = idParam.safeParse(req.params);
+  if (!p.success) return notFound(res);
+  const userId = await getDemoUserId();
+  const rows = await db
+    .select()
+    .from(vaultConnectionsTable)
+    .where(
+      and(
+        eq(vaultConnectionsTable.id, p.data.id),
+        eq(vaultConnectionsTable.userId, userId),
+      ),
+    )
+    .limit(1);
+  if (!rows.length) return notFound(res);
+  const conn = rows[0];
+  if (!conn.provider) {
+    return badRequest(res, "Connection is not OAuth-backed; cannot sync.");
+  }
+
+  let profile;
+  try {
+    profile = await fetchProviderProfile(conn.provider as SupportedProvider);
+  } catch (err) {
+    return res.status(503).json({
+      error: `Sync failed: ${(err as Error).message}`,
+    });
+  }
+
+  const previous = conn.dataPointsCount;
+  const [updated] = await db
+    .update(vaultConnectionsTable)
+    .set({
+      dataPointsCount: profile.dataPointsCount,
+      accountLabel: profile.accountLabel,
+      lastSyncedAt: new Date(),
+    })
+    .where(eq(vaultConnectionsTable.id, conn.id))
+    .returning();
+
+  const delta = profile.dataPointsCount - previous;
+  await db.insert(vaultActivityTable).values({
+    userId,
+    connectionId: conn.id,
+    platform: conn.platform,
+    eventType: "sync",
+    message:
+      delta === 0
+        ? `${PROVIDER_DISPLAY[conn.provider as SupportedProvider]} sync complete. No new data points.`
+        : `${PROVIDER_DISPLAY[conn.provider as SupportedProvider]} sync complete. ${delta > 0 ? "+" : ""}${delta.toLocaleString()} data points.`,
+  });
+
+  return res.json(updated);
 });
 
 export default router;

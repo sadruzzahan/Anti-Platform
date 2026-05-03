@@ -40,6 +40,8 @@ import type {
   VaultConnection,
   VaultConnectionCreate,
   VaultConnectionUpdate,
+  VaultDeleteResult,
+  VaultIntegration,
   WaitlistRequest,
   WaitlistResponse,
 } from "./api.schemas";
@@ -970,8 +972,8 @@ export const getDeleteVaultConnectionUrl = (id: string) => {
 export const deleteVaultConnection = async (
   id: string,
   options?: RequestInit,
-): Promise<void> => {
-  return customFetch<void>(getDeleteVaultConnectionUrl(id), {
+): Promise<VaultDeleteResult> => {
+  return customFetch<VaultDeleteResult>(getDeleteVaultConnectionUrl(id), {
     ...options,
     method: "DELETE",
   });
@@ -1039,6 +1041,254 @@ export const useDeleteVaultConnection = <
   TContext
 > => {
   return useMutation(getDeleteVaultConnectionMutationOptions(options));
+};
+
+/**
+ * @summary List supported OAuth integrations and whether they are configured
+ */
+export const getListVaultIntegrationsUrl = () => {
+  return `/api/vault/integrations`;
+};
+
+export const listVaultIntegrations = async (
+  options?: RequestInit,
+): Promise<VaultIntegration[]> => {
+  return customFetch<VaultIntegration[]>(getListVaultIntegrationsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListVaultIntegrationsQueryKey = () => {
+  return [`/api/vault/integrations`] as const;
+};
+
+export const getListVaultIntegrationsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listVaultIntegrations>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listVaultIntegrations>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListVaultIntegrationsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listVaultIntegrations>>
+  > = ({ signal }) => listVaultIntegrations({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listVaultIntegrations>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListVaultIntegrationsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listVaultIntegrations>>
+>;
+export type ListVaultIntegrationsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List supported OAuth integrations and whether they are configured
+ */
+
+export function useListVaultIntegrations<
+  TData = Awaited<ReturnType<typeof listVaultIntegrations>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listVaultIntegrations>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListVaultIntegrationsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Pull data from the OAuth-connected provider into the vault
+ */
+export const getConnectVaultIntegrationUrl = (
+  provider: "gmail" | "github" | "discord",
+) => {
+  return `/api/vault/integrations/${provider}/connect`;
+};
+
+export const connectVaultIntegration = async (
+  provider: "gmail" | "github" | "discord",
+  options?: RequestInit,
+): Promise<VaultConnection> => {
+  return customFetch<VaultConnection>(getConnectVaultIntegrationUrl(provider), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getConnectVaultIntegrationMutationOptions = <
+  TError = ErrorType<BadRequestResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof connectVaultIntegration>>,
+    TError,
+    { provider: "gmail" | "github" | "discord" },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof connectVaultIntegration>>,
+  TError,
+  { provider: "gmail" | "github" | "discord" },
+  TContext
+> => {
+  const mutationKey = ["connectVaultIntegration"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof connectVaultIntegration>>,
+    { provider: "gmail" | "github" | "discord" }
+  > = (props) => {
+    const { provider } = props ?? {};
+
+    return connectVaultIntegration(provider, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ConnectVaultIntegrationMutationResult = NonNullable<
+  Awaited<ReturnType<typeof connectVaultIntegration>>
+>;
+
+export type ConnectVaultIntegrationMutationError =
+  ErrorType<BadRequestResponse>;
+
+/**
+ * @summary Pull data from the OAuth-connected provider into the vault
+ */
+export const useConnectVaultIntegration = <
+  TError = ErrorType<BadRequestResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof connectVaultIntegration>>,
+    TError,
+    { provider: "gmail" | "github" | "discord" },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof connectVaultIntegration>>,
+  TError,
+  { provider: "gmail" | "github" | "discord" },
+  TContext
+> => {
+  return useMutation(getConnectVaultIntegrationMutationOptions(options));
+};
+
+/**
+ * @summary Re-pull live data for an OAuth-backed connection
+ */
+export const getSyncVaultConnectionUrl = (id: string) => {
+  return `/api/vault/connections/${id}/sync`;
+};
+
+export const syncVaultConnection = async (
+  id: string,
+  options?: RequestInit,
+): Promise<VaultConnection> => {
+  return customFetch<VaultConnection>(getSyncVaultConnectionUrl(id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getSyncVaultConnectionMutationOptions = <
+  TError = ErrorType<BadRequestResponse | NotFoundResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof syncVaultConnection>>,
+    TError,
+    { id: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof syncVaultConnection>>,
+  TError,
+  { id: string },
+  TContext
+> => {
+  const mutationKey = ["syncVaultConnection"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof syncVaultConnection>>,
+    { id: string }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return syncVaultConnection(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SyncVaultConnectionMutationResult = NonNullable<
+  Awaited<ReturnType<typeof syncVaultConnection>>
+>;
+
+export type SyncVaultConnectionMutationError = ErrorType<
+  BadRequestResponse | NotFoundResponse
+>;
+
+/**
+ * @summary Re-pull live data for an OAuth-backed connection
+ */
+export const useSyncVaultConnection = <
+  TError = ErrorType<BadRequestResponse | NotFoundResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof syncVaultConnection>>,
+    TError,
+    { id: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof syncVaultConnection>>,
+  TError,
+  { id: string },
+  TContext
+> => {
+  return useMutation(getSyncVaultConnectionMutationOptions(options));
 };
 
 /**

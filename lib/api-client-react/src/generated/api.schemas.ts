@@ -69,6 +69,58 @@ export interface VaultConnection {
   status: VaultConnectionStatus;
   dataPointsCount: number;
   connectedAt: string;
+  /** Replit-managed OAuth provider key (e.g. gmail, github, discord) */
+  provider?: string | null;
+  externalAccountId?: string | null;
+  lastSyncedAt?: string | null;
+}
+
+export type VaultDeleteResultRevocationStatus =
+  (typeof VaultDeleteResultRevocationStatus)[keyof typeof VaultDeleteResultRevocationStatus];
+
+export const VaultDeleteResultRevocationStatus = {
+  revoked: "revoked",
+  unsupported: "unsupported",
+  failed: "failed",
+} as const;
+
+export type VaultDeleteResultRevocationProvider =
+  (typeof VaultDeleteResultRevocationProvider)[keyof typeof VaultDeleteResultRevocationProvider];
+
+export const VaultDeleteResultRevocationProvider = {
+  gmail: "gmail",
+  github: "github",
+  discord: "discord",
+} as const;
+
+export type VaultDeleteResultRevocation = {
+  status: VaultDeleteResultRevocationStatus;
+  provider: VaultDeleteResultRevocationProvider;
+  reason?: string;
+  /** URL the dashboard should open to let the user complete revocation when programmatic revoke is unsupported. */
+  revocationUrl?: string;
+} | null;
+
+export interface VaultDeleteResult {
+  deleted: boolean;
+  revocation?: VaultDeleteResultRevocation;
+}
+
+export type VaultIntegrationProvider =
+  (typeof VaultIntegrationProvider)[keyof typeof VaultIntegrationProvider];
+
+export const VaultIntegrationProvider = {
+  gmail: "gmail",
+  github: "github",
+  discord: "discord",
+} as const;
+
+export interface VaultIntegration {
+  provider: VaultIntegrationProvider;
+  platform: string;
+  displayName: string;
+  /** True when an OAuth grant exists at the Replit account level */
+  available: boolean;
 }
 
 export type VaultConnectionCreateStatus =

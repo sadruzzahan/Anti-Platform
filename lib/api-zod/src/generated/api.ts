@@ -99,6 +99,14 @@ export const ListVaultConnectionsResponseItem = zod.object({
   status: zod.enum(["connected", "paused", "revoked"]),
   dataPointsCount: zod.number(),
   connectedAt: zod.coerce.date(),
+  provider: zod
+    .string()
+    .nullish()
+    .describe(
+      "Replit-managed OAuth provider key (e.g. gmail, github, discord)",
+    ),
+  externalAccountId: zod.string().nullish(),
+  lastSyncedAt: zod.coerce.date().nullish(),
 });
 export const ListVaultConnectionsResponse = zod.array(
   ListVaultConnectionsResponseItem,
@@ -132,6 +140,14 @@ export const GetVaultConnectionResponse = zod.object({
   status: zod.enum(["connected", "paused", "revoked"]),
   dataPointsCount: zod.number(),
   connectedAt: zod.coerce.date(),
+  provider: zod
+    .string()
+    .nullish()
+    .describe(
+      "Replit-managed OAuth provider key (e.g. gmail, github, discord)",
+    ),
+  externalAccountId: zod.string().nullish(),
+  lastSyncedAt: zod.coerce.date().nullish(),
 });
 
 export const UpdateVaultConnectionParams = zod.object({
@@ -156,10 +172,81 @@ export const UpdateVaultConnectionResponse = zod.object({
   status: zod.enum(["connected", "paused", "revoked"]),
   dataPointsCount: zod.number(),
   connectedAt: zod.coerce.date(),
+  provider: zod
+    .string()
+    .nullish()
+    .describe(
+      "Replit-managed OAuth provider key (e.g. gmail, github, discord)",
+    ),
+  externalAccountId: zod.string().nullish(),
+  lastSyncedAt: zod.coerce.date().nullish(),
 });
 
 export const DeleteVaultConnectionParams = zod.object({
   id: zod.coerce.string().uuid(),
+});
+
+export const DeleteVaultConnectionResponse = zod.object({
+  deleted: zod.boolean(),
+  revocation: zod
+    .object({
+      status: zod.enum(["revoked", "unsupported", "failed"]),
+      provider: zod.enum(["gmail", "github", "discord"]),
+      reason: zod.string().optional(),
+      revocationUrl: zod
+        .string()
+        .optional()
+        .describe(
+          "URL the dashboard should open to let the user complete revocation when programmatic revoke is unsupported.",
+        ),
+    })
+    .nullish(),
+});
+
+/**
+ * @summary List supported OAuth integrations and whether they are configured
+ */
+export const ListVaultIntegrationsResponseItem = zod.object({
+  provider: zod.enum(["gmail", "github", "discord"]),
+  platform: zod.string(),
+  displayName: zod.string(),
+  available: zod
+    .boolean()
+    .describe("True when an OAuth grant exists at the Replit account level"),
+});
+export const ListVaultIntegrationsResponse = zod.array(
+  ListVaultIntegrationsResponseItem,
+);
+
+/**
+ * @summary Pull data from the OAuth-connected provider into the vault
+ */
+export const ConnectVaultIntegrationParams = zod.object({
+  provider: zod.enum(["gmail", "github", "discord"]),
+});
+
+/**
+ * @summary Re-pull live data for an OAuth-backed connection
+ */
+export const SyncVaultConnectionParams = zod.object({
+  id: zod.coerce.string().uuid(),
+});
+
+export const SyncVaultConnectionResponse = zod.object({
+  id: zod.string().uuid(),
+  platform: zod.string().describe("e.g. google, twitter, instagram"),
+  accountLabel: zod.string(),
+  status: zod.enum(["connected", "paused", "revoked"]),
+  dataPointsCount: zod.number(),
+  connectedAt: zod.coerce.date(),
+  provider: zod
+    .string()
+    .nullish()
+    .describe(
+      "Replit-managed OAuth provider key (e.g. gmail, github, discord)",
+    ),
+  externalAccountId: zod.string().nullish(),
+  lastSyncedAt: zod.coerce.date().nullish(),
 });
 
 /**

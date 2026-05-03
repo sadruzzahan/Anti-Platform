@@ -150,7 +150,54 @@ paths:
       operationId: deleteVaultConnection
       tags: [vault]
       responses:
-        "204": { description: Deleted }
+        "200":
+          description: Deleted, with revocation outcome for OAuth-backed connections
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VaultDeleteResult" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /vault/integrations:
+    get:
+      operationId: listVaultIntegrations
+      tags: [vault]
+      summary: List supported OAuth integrations and whether they are configured
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/VaultIntegration" }
+
+  /vault/integrations/{provider}/connect:
+    parameters:
+      - in: path
+        name: provider
+        required: true
+        schema: { type: string, enum: [gmail, github, discord] }
+    post:
+      operationId: connectVaultIntegration
+      tags: [vault]
+      summary: Pull data from the OAuth-connected provider into the vault
+      responses:
+        "201":
+          description: Created
+          content: { application/json: { schema: { $ref: "#/components/schemas/VaultConnection" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "503": { $ref: "#/components/responses/BadRequest" }
+
+  /vault/connections/{id}/sync:
+    parameters:
+      - $ref: "#/components/parameters/IdPath"
+    post:
+      operationId: syncVaultConnection
+      tags: [vault]
+      summary: Re-pull live data for an OAuth-backed connection
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/VaultConnection" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
 
   /vault/activity:
@@ -407,7 +454,40 @@ components:
           enum: [connected, paused, revoked]
         dataPointsCount: { type: integer }
         connectedAt: { type: string, format: date-time }
+        provider:
+          type: string
+          nullable: true
+          description: "Replit-managed OAuth provider key (e.g. gmail, github, discord)"
+        externalAccountId: { type: string, nullable: true }
+        lastSyncedAt: { type: string, format: date-time, nullable: true }
       required: [id, platform, accountLabel, status, dataPointsCount, connectedAt]
+
+    VaultDeleteResult:
+      type: object
+      properties:
+        deleted: { type: boolean }
+        revocation:
+          nullable: true
+          type: object
+          properties:
+            status: { type: string, enum: [revoked, unsupported, failed] }
+            provider: { type: string, enum: [gmail, github, discord] }
+            reason: { type: string }
+            revocationUrl:
+              type: string
+              description: "URL the dashboard should open to let the user complete revocation when programmatic revoke is unsupported."
+          required: [status, provider]
+      required: [deleted]
+
+    VaultIntegration:
+      type: object
+      properties:
+        provider: { type: string, enum: [gmail, github, discord] }
+        platform: { type: string }
+        displayName: { type: string }
+        available: { type: boolean, description: "True when an OAuth grant exists at the Replit account level" }
+      required: [provider, platform, displayName, available]
+
     VaultConnectionCreate:
       type: object
       properties:
