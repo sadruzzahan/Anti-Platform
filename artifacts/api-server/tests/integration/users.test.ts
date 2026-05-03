@@ -8,20 +8,25 @@ describe("users routes", () => {
   beforeAll(async () => {
     app = await getTestApp();
   });
+  // The Clerk-auth fallback in test mode resolves to the OLDEST live
+  // user (mirrors the original `getDemoUserId()` semantics). Every test
+  // in this file therefore needs at least one live user seeded *before*
+  // the request runs, otherwise the route layer returns 401 before
+  // reaching the validation/404 paths under test.
+  let authUser: Awaited<ReturnType<typeof seedDemoUser>>;
   beforeEach(async () => {
     await resetDb();
+    authUser = await seedDemoUser();
   });
 
   it("GET /api/me returns the seeded demo user", async () => {
-    const u = await seedDemoUser();
     const res = await request(app).get("/api/me");
     expect(res.status).toBe(200);
-    expect(res.body.id).toBe(u.id);
-    expect(res.body.email).toBe(u.email);
+    expect(res.body.id).toBe(authUser.id);
+    expect(res.body.email).toBe(authUser.email);
   });
 
   it("GET /api/users lists live users", async () => {
-    await seedDemoUser();
     const res = await request(app).get("/api/users");
     expect(res.status).toBe(200);
     expect(Array.isArray(res.body)).toBe(true);
@@ -50,19 +55,21 @@ describe("users routes", () => {
   });
 
   it("PATCH /api/users/:id updates displayName", async () => {
-    const u = await seedDemoUser();
     const res = await request(app)
-      .patch(`/api/users/${u.id}`)
+      .patch(`/api/users/${authUser.id}`)
       .send({ displayName: "Renamed" });
     expect(res.status).toBe(200);
     expect(res.body.displayName).toBe("Renamed");
   });
 
   it("DELETE /api/users/:id soft-deletes (204) and removes from list", async () => {
-    const u = await seedDemoUser();
-    const del = await request(app).delete(`/api/users/${u.id}`);
+    // Delete a *different* user so the auth-fallback user (oldest live row)
+    // remains alive and authenticates the follow-up GET.
+    const target = await seedDemoUser({ email: "to-delete@test" });
+    const del = await request(app).delete(`/api/users/${target.id}`);
     expect(del.status).toBe(204);
     const list = await request(app).get("/api/users");
-    expect(list.body).toHaveLength(0);
+    expect(list.body).toHaveLength(1);
+    expect(list.body[0].id).toBe(authUser.id);
   });
 });
