@@ -1,0 +1,2 @@
+DROP INDEX "vault_connections_provider_hash_idx";--> statement-breakpoint
+CREATE UNIQUE INDEX "vault_connections_provider_identity_idx" ON "vault_connections" USING btree ("user_id","provider","external_account_id_hash") WHERE "vault_connections"."deleted_at" IS NULL AND "vault_connections"."external_account_id_hash" IS NOT NULL;

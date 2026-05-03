@@ -53,7 +53,13 @@ export const earningEventsTable = pgTable(
       .defaultNow(),
   },
   (t) => ({
-    userIdx: index("earning_events_user_idx").on(t.userId, t.createdAt),
+    // Composite covers the dominant access pattern: events for a user ordered
+    // by recency (wallet feed + balance recompute).
+    userCreatedIdx: index("earning_events_user_created_idx").on(
+      t.userId,
+      t.createdAt,
+    ),
+    sourceIdx: index("earning_events_source_idx").on(t.source, t.sourceId),
   }),
 );
 
@@ -79,7 +85,11 @@ export const payoutsTable = pgTable(
     completedAt: timestamp("completed_at", { withTimezone: true }),
   },
   (t) => ({
-    userIdx: index("payouts_user_idx").on(t.userId, t.createdAt),
+    userCreatedIdx: index("payouts_user_created_idx").on(
+      t.userId,
+      t.createdAt,
+    ),
+    statusIdx: index("payouts_status_idx").on(t.status),
   }),
 );
 

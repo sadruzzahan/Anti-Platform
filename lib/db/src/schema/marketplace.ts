@@ -7,6 +7,7 @@ import {
   timestamp,
   index,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { usersTable } from "./users";
 
 export const marketplaceListingsTable = pgTable(
@@ -25,9 +26,12 @@ export const marketplaceListingsTable = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
   },
   (t) => ({
-    userIdx: index("marketplace_listings_user_idx").on(t.userId),
+    userAliveIdx: index("marketplace_listings_user_alive_idx")
+      .on(t.userId, t.createdAt)
+      .where(sql`${t.deletedAt} IS NULL`),
   }),
 );
 

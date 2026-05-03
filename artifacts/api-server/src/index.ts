@@ -12,6 +12,19 @@ try {
   process.exit(1);
 }
 
+// Validate the data-encryption key at boot. In production this fails fast
+// with a clear message if DATA_ENCRYPTION_KEY is missing or wrong-shaped, so
+// we never spin up a server that silently writes plaintext into encrypted
+// columns. In dev a warning is emitted and a derived fallback key is used.
+try {
+  const { assertEncryptionConfigured } = await import("@workspace/db");
+  assertEncryptionConfigured();
+} catch (err) {
+  // eslint-disable-next-line no-console
+  console.error(`[fatal] ${(err as Error).message}`);
+  process.exit(1);
+}
+
 // Initialize Sentry BEFORE the app module is imported so that
 // attachSentryToApp (which checks the `initialized` flag) actually wires
 // the SDK's Express error handler when a DSN is configured.

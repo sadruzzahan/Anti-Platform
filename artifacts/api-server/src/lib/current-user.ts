@@ -1,9 +1,10 @@
-import { asc } from "drizzle-orm";
+import { and, asc, isNull } from "drizzle-orm";
 import { db, usersTable } from "@workspace/db";
 
 /**
  * Resolve the current demo user. There is no authentication in this build, so
- * we treat the oldest user row as "the current user".
+ * we treat the oldest live user row as "the current user". Soft-deleted rows
+ * are excluded so a tombstoned user never re-appears as the active one.
  *
  * The result is intentionally NOT cached: a CRUD call to /users/:id DELETE
  * could remove the previously-resolved user, and stale caching would cause
@@ -13,6 +14,7 @@ export async function getDemoUserId(): Promise<string> {
   const rows = await db
     .select({ id: usersTable.id })
     .from(usersTable)
+    .where(isNull(usersTable.deletedAt))
     .orderBy(asc(usersTable.createdAt))
     .limit(1);
   if (rows.length === 0) {

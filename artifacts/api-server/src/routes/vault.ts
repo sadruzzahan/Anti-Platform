@@ -1,9 +1,13 @@
 import { Router, type IRouter } from "express";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import {
+  blindIndex,
   db,
+  decrypt,
+  encrypt,
   vaultActivityTable,
   vaultConnectionsTable,
+  type VaultConnection,
 } from "@workspace/db";
 import {
   CreateVaultConnectionBody,
@@ -38,14 +42,52 @@ const PROVIDER_DISPLAY: Record<SupportedProvider, string> = {
   discord: "Discord",
 };
 
+const aliveConn = (userId: string, id?: string) =>
+  id
+    ? and(
+        eq(vaultConnectionsTable.id, id),
+        eq(vaultConnectionsTable.userId, userId),
+        isNull(vaultConnectionsTable.deletedAt),
+      )
+    : and(
+        eq(vaultConnectionsTable.userId, userId),
+        isNull(vaultConnectionsTable.deletedAt),
+      );
+
+/**
+ * Strip the encrypted blind-index columns from API responses and replace the
+ * encrypted external account id with its decrypted plaintext (or null).
+ *
+ * Done at the response boundary so callers never accidentally leak ciphertext
+ * over the wire and can't depend on the on-disk shape.
+ */
+function presentConnection(row: VaultConnection) {
+  const { externalAccountIdEncrypted, externalAccountIdHash, ...rest } = row;
+  let externalAccountId: string | null = null;
+  if (externalAccountIdEncrypted) {
+    try {
+      externalAccountId = decrypt(externalAccountIdEncrypted);
+    } catch (err) {
+      // Don't fail the whole request if a single row has bad ciphertext —
+      // log and surface null so the operator can investigate.
+      // eslint-disable-next-line no-console
+      console.error("[vault] failed to decrypt external_account_id", {
+        connectionId: row.id,
+        err: (err as Error).message,
+      });
+    }
+  }
+  return { ...rest, externalAccountId };
+}
+
 router.get("/vault/connections", async (_req, res) => {
   const userId = await getDemoUserId();
   const rows = await db
     .select()
     .from(vaultConnectionsTable)
-    .where(eq(vaultConnectionsTable.userId, userId))
+    .where(aliveConn(userId))
     .orderBy(desc(vaultConnectionsTable.connectedAt));
-  return res.json(rows);
+  return res.json(rows.map(presentConnection));
 });
 
 router.get("/vault/connections/:id", async (req, res) => {
@@ -55,15 +97,10 @@ router.get("/vault/connections/:id", async (req, res) => {
   const rows = await db
     .select()
     .from(vaultConnectionsTable)
-    .where(
-      and(
-        eq(vaultConnectionsTable.id, p.data.id),
-        eq(vaultConnectionsTable.userId, userId),
-      ),
-    )
+    .where(aliveConn(userId, p.data.id))
     .limit(1);
   if (!rows.length) return notFound(res);
-  return res.json(rows[0]);
+  return res.json(presentConnection(rows[0]));
 });
 
 router.post("/vault/connections", async (req, res) => {
@@ -86,7 +123,7 @@ router.post("/vault/connections", async (req, res) => {
     eventType: "connected",
     message: `Connected ${row.platform} (${row.accountLabel}).`,
   });
-  return res.status(201).json(row);
+  return res.status(201).json(presentConnection(row));
 });
 
 router.patch("/vault/connections/:id", async (req, res) => {
@@ -98,12 +135,7 @@ router.patch("/vault/connections/:id", async (req, res) => {
   const [row] = await db
     .update(vaultConnectionsTable)
     .set(data)
-    .where(
-      and(
-        eq(vaultConnectionsTable.id, p.data.id),
-        eq(vaultConnectionsTable.userId, userId),
-      ),
-    )
+    .where(aliveConn(userId, p.data.id))
     .returning();
   if (!row) return notFound(res);
   if (data.status) {
@@ -115,7 +147,7 @@ router.patch("/vault/connections/:id", async (req, res) => {
       message: `${row.platform} status changed to ${data.status}.`,
     });
   }
-  return res.json(row);
+  return res.json(presentConnection(row));
 });
 
 router.delete("/vault/connections/:id", async (req, res) => {
@@ -125,12 +157,7 @@ router.delete("/vault/connections/:id", async (req, res) => {
   const existing = await db
     .select()
     .from(vaultConnectionsTable)
-    .where(
-      and(
-        eq(vaultConnectionsTable.id, p.data.id),
-        eq(vaultConnectionsTable.userId, userId),
-      ),
-    )
+    .where(aliveConn(userId, p.data.id))
     .limit(1);
   if (!existing.length) return notFound(res);
   const conn = existing[0];
@@ -143,9 +170,17 @@ router.delete("/vault/connections/:id", async (req, res) => {
     );
   }
 
+  // Soft-delete: keeps audit trail and the linked vault_activity rows
+  // intact (the activity row's connection_id FK points at this id).
   await db
-    .delete(vaultConnectionsTable)
-    .where(eq(vaultConnectionsTable.id, conn.id));
+    .update(vaultConnectionsTable)
+    .set({ deletedAt: new Date(), status: "revoked" })
+    .where(
+      and(
+        eq(vaultConnectionsTable.id, conn.id),
+        eq(vaultConnectionsTable.userId, userId),
+      ),
+    );
 
   let activityMessage: string;
   if (!conn.provider) {
@@ -180,7 +215,12 @@ router.get("/vault/activity", async (req, res) => {
   const rows = await db
     .select()
     .from(vaultActivityTable)
-    .where(eq(vaultActivityTable.userId, userId))
+    .where(
+      and(
+        eq(vaultActivityTable.userId, userId),
+        isNull(vaultActivityTable.deletedAt),
+      ),
+    )
     .orderBy(desc(vaultActivityTable.createdAt))
     .limit(limit);
   return res.json(rows);
@@ -219,47 +259,45 @@ router.post("/vault/integrations/:provider/connect", async (req, res) => {
     });
   }
 
-  // Upsert: if a connection for this provider+externalAccountId already exists,
-  // update it instead of creating a duplicate.
-  const existing = await db
-    .select()
-    .from(vaultConnectionsTable)
-    .where(
-      and(
-        eq(vaultConnectionsTable.userId, userId),
-        eq(vaultConnectionsTable.provider, provider),
-        eq(vaultConnectionsTable.externalAccountId, profile.externalAccountId),
-      ),
-    )
-    .limit(1);
+  // Equality lookup uses the keyed blind index so we can upsert without ever
+  // querying by plaintext (and without leaking the upstream account id to a
+  // pg_stat_statements snapshot).
+  const externalAccountIdHash = blindIndex(profile.externalAccountId);
+  const externalAccountIdEncrypted = encrypt(profile.externalAccountId);
 
-  let row;
-  if (existing.length) {
-    [row] = await db
-      .update(vaultConnectionsTable)
-      .set({
+  // Atomic upsert backed by the partial unique index
+  // `vault_connections_provider_identity_idx` (live rows only). Two
+  // concurrent connect requests for the same (user, provider, upstream
+  // account) collapse into a single live row instead of racing into two.
+  const [row] = await db
+    .insert(vaultConnectionsTable)
+    .values({
+      userId,
+      platform,
+      accountLabel: profile.accountLabel,
+      status: "connected",
+      dataPointsCount: profile.dataPointsCount,
+      provider,
+      externalAccountIdEncrypted,
+      externalAccountIdHash,
+      lastSyncedAt: new Date(),
+    })
+    .onConflictDoUpdate({
+      target: [
+        vaultConnectionsTable.userId,
+        vaultConnectionsTable.provider,
+        vaultConnectionsTable.externalAccountIdHash,
+      ],
+      targetWhere: sql`${vaultConnectionsTable.deletedAt} IS NULL AND ${vaultConnectionsTable.externalAccountIdHash} IS NOT NULL`,
+      set: {
         accountLabel: profile.accountLabel,
         status: "connected",
         dataPointsCount: profile.dataPointsCount,
+        externalAccountIdEncrypted,
         lastSyncedAt: new Date(),
-      })
-      .where(eq(vaultConnectionsTable.id, existing[0].id))
-      .returning();
-  } else {
-    [row] = await db
-      .insert(vaultConnectionsTable)
-      .values({
-        userId,
-        platform,
-        accountLabel: profile.accountLabel,
-        status: "connected",
-        dataPointsCount: profile.dataPointsCount,
-        provider,
-        externalAccountId: profile.externalAccountId,
-        lastSyncedAt: new Date(),
-      })
-      .returning();
-  }
+      },
+    })
+    .returning();
 
   await db.insert(vaultActivityTable).values({
     userId,
@@ -269,7 +307,7 @@ router.post("/vault/integrations/:provider/connect", async (req, res) => {
     message: `Connected ${PROVIDER_DISPLAY[provider]} (${profile.accountLabel}). ${profile.dataPointsCount.toLocaleString()} data points imported.`,
   });
 
-  return res.status(201).json(row);
+  return res.status(201).json(presentConnection(row));
 });
 
 router.post("/vault/connections/:id/sync", async (req, res) => {
@@ -279,12 +317,7 @@ router.post("/vault/connections/:id/sync", async (req, res) => {
   const rows = await db
     .select()
     .from(vaultConnectionsTable)
-    .where(
-      and(
-        eq(vaultConnectionsTable.id, p.data.id),
-        eq(vaultConnectionsTable.userId, userId),
-      ),
-    )
+    .where(aliveConn(userId, p.data.id))
     .limit(1);
   if (!rows.length) return notFound(res);
   const conn = rows[0];
@@ -312,7 +345,12 @@ router.post("/vault/connections/:id/sync", async (req, res) => {
       accountLabel: profile.accountLabel,
       lastSyncedAt: new Date(),
     })
-    .where(eq(vaultConnectionsTable.id, conn.id))
+    .where(
+      and(
+        eq(vaultConnectionsTable.id, conn.id),
+        eq(vaultConnectionsTable.userId, userId),
+      ),
+    )
     .returning();
 
   const delta = profile.dataPointsCount - previous;
@@ -327,7 +365,7 @@ router.post("/vault/connections/:id/sync", async (req, res) => {
         : `${PROVIDER_DISPLAY[conn.provider as SupportedProvider]} sync complete. ${delta > 0 ? "+" : ""}${delta.toLocaleString()} data points.`,
   });
 
-  return res.json(updated);
+  return res.json(presentConnection(updated));
 });
 
 export default router;

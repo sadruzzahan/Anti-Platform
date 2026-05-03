@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import {
   db,
   attentionEarningsTable,
@@ -20,7 +20,12 @@ router.get("/dashboard/summary", async (_req, res) => {
       dataPointsCount: sql<string>`COALESCE(SUM(${vaultConnectionsTable.dataPointsCount}), 0)::text`,
     })
     .from(vaultConnectionsTable)
-    .where(eq(vaultConnectionsTable.userId, userId));
+    .where(
+      and(
+        eq(vaultConnectionsTable.userId, userId),
+        isNull(vaultConnectionsTable.deletedAt),
+      ),
+    );
 
   const [activeRules] = await db
     .select({ c: sql<string>`COUNT(*)::text` })
@@ -46,7 +51,12 @@ router.get("/dashboard/summary", async (_req, res) => {
       revenue: sql<string>`COALESCE(SUM(${marketplaceListingsTable.revenueCents}), 0)::text`,
     })
     .from(marketplaceListingsTable)
-    .where(eq(marketplaceListingsTable.userId, userId));
+    .where(
+      and(
+        eq(marketplaceListingsTable.userId, userId),
+        isNull(marketplaceListingsTable.deletedAt),
+      ),
+    );
 
   return res.json({
     vault: {
