@@ -2,6 +2,7 @@ import * as Sentry from "@sentry/node";
 import type { Express } from "express";
 import { env } from "./env";
 import { logger } from "./logger";
+import { getRelease } from "./release";
 
 let initialized = false;
 
@@ -22,10 +23,14 @@ export function initSentry(): boolean {
     return false;
   }
 
+  // Use the same release id we hand out via /api/version so Sentry
+  // groups issues per shipped build, even when RELEASE_VERSION env var
+  // wasn't injected (release.json from the bundle wins).
+  const releaseId = getRelease().version;
   Sentry.init({
     dsn: e.SENTRY_DSN,
     environment: e.NODE_ENV,
-    release: e.RELEASE_VERSION,
+    release: releaseId,
     tracesSampleRate: e.IS_PRODUCTION ? 0.1 : 0,
     // We attach our own request id and don't want Sentry's transaction names
     // to leak parameter values.
@@ -55,7 +60,7 @@ export function initSentry(): boolean {
   });
 
   initialized = true;
-  logger.info({ release: e.RELEASE_VERSION }, "Sentry initialized");
+  logger.info({ release: releaseId }, "Sentry initialized");
   return true;
 }
 

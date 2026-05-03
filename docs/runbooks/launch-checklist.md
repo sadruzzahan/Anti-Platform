@@ -21,22 +21,45 @@ from on-call lead.
 
 ## 2. Required production secrets
 
-The boot-time validator in `artifacts/api-server/src/lib/env.ts`
-fails fast if any of these are missing in production. Update **both**
-this list and the validator together — they share a single contract.
+Two categories. The boot-time validator in
+`artifacts/api-server/src/lib/env.ts` enforces "operator-provided
+secrets" (table A); a contract test
+(`tests/contract/launch-checklist.test.ts`) parses **this file** and
+fails CI if the validator's required list drifts from table A.
 
-| Secret | Purpose | Set in |
-|---|---|---|
-| `DATABASE_URL` | Postgres connection string | Replit deploy secrets |
-| `DATA_ENCRYPTION_KEY` | AES-GCM key for vault payloads (base64, 32 bytes) | Replit deploy secrets |
-| `WEB_ORIGINS` | Comma-sep list of allowed CORS origins (apex + dashboard + buyer + admin) | Replit deploy secrets |
-| `SENTRY_DSN` | Production Sentry project DSN | Replit deploy secrets |
-| `RELEASE_VERSION` | Semver tag or short SHA, surfaced via `/api/version` | Build pipeline (CI) |
-| `RELEASE_SHA` | Full git SHA, used for Sentry release tagging | Build pipeline (CI) |
-| `LOG_DESTINATION_URL` *(optional)* | HTTPS endpoint for shipped pino logs | Replit deploy secrets |
-| `LOG_DESTINATION_TOKEN` *(required if URL set)* | Bearer token for log shipper | Replit deploy secrets |
-| `STRIPE_SECRET_KEY` *(when wallet ships)* | Stripe Connect server-side key | Replit deploy secrets |
-| `STRIPE_WEBHOOK_SECRET` *(when wallet ships)* | Webhook-signature secret | Replit deploy secrets |
+### A. Operator-provided secrets (Replit deploy secrets)
+
+| Secret | Purpose |
+|---|---|
+| `DATABASE_URL` | Postgres connection string |
+| `DATA_ENCRYPTION_KEY` | AES-GCM key for vault payloads (base64, 32 bytes) |
+| `WEB_ORIGINS` | Comma-sep list of allowed CORS origins (apex + dashboard + buyer + admin) |
+| `SENTRY_DSN` | Production Sentry project DSN |
+
+### B. Build-pipeline injected metadata (NOT operator secrets)
+
+Written by `artifacts/api-server/build.mjs` into `dist/release.json`
+and read at runtime by `lib/release.ts`. CI must run the build with
+`RELEASE_VERSION` / `RELEASE_SHA` exported, or with a real `.git`
+checkout so the build script can derive them.
+
+| Field | Source |
+|---|---|
+| `version` | `RELEASE_VERSION` env, else `git describe --tags --always --dirty`, else short SHA |
+| `sha` | `RELEASE_SHA` env, else `GITHUB_SHA`, else `git rev-parse HEAD` |
+| `builtAt` | wall clock at build time |
+
+The smoke suite asserts `/api/version` returns no `"unknown"` values
+in deployed builds — that's the gate.
+
+### C. Optional / feature-flagged
+
+| Secret | Purpose |
+|---|---|
+| `LOG_DESTINATION_URL` | HTTPS endpoint for shipped pino logs |
+| `LOG_DESTINATION_TOKEN` | Bearer token for log shipper *(required if URL is set; boot fails otherwise)* |
+| `STRIPE_SECRET_KEY` *(when wallet ships)* | Stripe Connect server-side key |
+| `STRIPE_WEBHOOK_SECRET` *(when wallet ships)* | Webhook-signature secret |
 
 **Verification:** `curl https://api.anti-platform.example/api/healthz`
 must return 200 within 30 s of deploy.

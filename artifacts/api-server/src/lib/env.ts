@@ -85,12 +85,19 @@ export function loadEnv(): Env {
 
   // Production secrets audit — fail fast if any merge-blocking var is
   // missing. Each required secret here MUST also be listed in
-  // docs/runbooks/launch-checklist.md so the runbook stays in sync.
+  // docs/runbooks/launch-checklist.md § "Required production secrets".
+  // The launch-checklist test (artifacts/api-server tests/contract/
+  // launch-checklist.test.ts) parses both lists and fails CI on drift.
+  //
+  // RELEASE_* env vars are NOT in this required list because the build
+  // pipeline bakes them into dist/release.json — getRelease() reads
+  // from that file at runtime. The launch-checklist documents them
+  // separately as "set by the build pipeline" rather than as
+  // operator-provided secrets.
   if (isProd) {
     const requiredProdSecrets: Array<[string, string | undefined]> = [
       ["DATA_ENCRYPTION_KEY", process.env.DATA_ENCRYPTION_KEY],
       ["SENTRY_DSN", data.SENTRY_DSN],
-      ["RELEASE_VERSION", data.RELEASE_VERSION],
     ];
     const missing = requiredProdSecrets
       .filter(([, v]) => !v || v.length === 0)

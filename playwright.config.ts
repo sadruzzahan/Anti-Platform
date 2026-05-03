@@ -7,6 +7,14 @@ const API_BASE = `http://127.0.0.1:${API_PORT}`;
 
 const isCI = !!process.env.CI;
 
+// Smoke runs against an already-deployed environment — never start the
+// local stack. Detect via SMOKE_BASE_URL (set by the deploy pipeline)
+// or an explicit "--project=smoke" CLI flag. When either is present we
+// emit an empty webServer array so Playwright skips local boot entirely.
+const isSmokeRun =
+  !!process.env.SMOKE_BASE_URL ||
+  process.argv.some((a) => a === "smoke" || a.endsWith("=smoke"));
+
 // Single deterministic 32-byte AES key for the e2e api-server boot.
 // Real prod uses a real secret; this one only ever sees the test DB.
 const E2E_AES_KEY = "GXSikwgYQgaa1fuUEhFJOs3IX+w5KfRrmkRBqCh0rj8=";
@@ -58,7 +66,7 @@ export default defineConfig({
       },
     },
   ],
-  webServer: [
+  webServer: isSmokeRun ? [] : [
     {
       command: "pnpm --filter @workspace/api-server run dev",
       url: `${API_BASE}/api/healthz`,

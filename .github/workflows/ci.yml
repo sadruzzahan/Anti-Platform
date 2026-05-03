@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+    # Used by the deploy operator to trigger smoke-prod after promoting
+    # staging → production via the Replit deploy UI.
 
 env:
   PNPM_VERSION: "10.26.1"
@@ -105,6 +108,55 @@ jobs:
         if: always()
         with:
           name: playwright-report
+          path: playwright-report
+
+  smoke-prod:
+    name: Smoke against production (post-promote)
+    runs-on: ubuntu-latest
+    # Triggered manually after promoting staging → prod via the Replit
+    # deploy UI. Falling back to manual dispatch (rather than auto-run)
+    # is deliberate: the promote action lives outside this repo, so
+    # there's no merge event we can hang an automatic post-promote on.
+    # The job still acts as a hard gate — failure invokes the rollback
+    # webhook the operator configures (PROD_ROLLBACK_WEBHOOK_URL secret).
+    if: github.event_name == 'workflow_dispatch'
+    env:
+      PROD_API_URL: ${{ secrets.PROD_API_URL }}
+      PROD_LANDING_URL: ${{ secrets.PROD_LANDING_URL }}
+      PROD_DASHBOARD_URL: ${{ secrets.PROD_DASHBOARD_URL }}
+      PROD_ROLLBACK_WEBHOOK_URL: ${{ secrets.PROD_ROLLBACK_WEBHOOK_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Skip when prod URL is not configured
+        if: env.PROD_API_URL == ''
+        run: echo "PROD_API_URL not set — configure repo secret to enable production smoke."
+      - uses: pnpm/action-setup@v4
+        if: env.PROD_API_URL != ''
+        with: { version: "${{ env.PNPM_VERSION }}" }
+      - uses: actions/setup-node@v4
+        if: env.PROD_API_URL != ''
+        with:
+          node-version: "${{ env.NODE_VERSION }}"
+          cache: "pnpm"
+      - if: env.PROD_API_URL != ''
+        run: pnpm install --frozen-lockfile
+      - if: env.PROD_API_URL != ''
+        run: pnpm exec playwright install --with-deps chromium
+      - id: smoke
+        if: env.PROD_API_URL != ''
+        run: pnpm run smoke:prod
+      - name: Roll back on smoke failure
+        if: failure() && env.PROD_API_URL != '' && env.PROD_ROLLBACK_WEBHOOK_URL != ''
+        run: |
+          echo "Production smoke failed — calling rollback webhook."
+          curl -fsS -X POST "$PROD_ROLLBACK_WEBHOOK_URL" \
+            -H "Content-Type: application/json" \
+            -d "{\"sha\":\"${GITHUB_SHA}\",\"reason\":\"smoke-prod failed\"}" \
+            || (echo "Rollback webhook returned non-200; PAGE ON-CALL." && exit 1)
+      - if: always() && env.PROD_API_URL != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-prod-report
           path: playwright-report
 
   smoke-staging:
