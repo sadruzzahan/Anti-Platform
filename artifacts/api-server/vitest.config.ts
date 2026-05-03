@@ -16,18 +16,39 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       reporter: ["text", "html", "lcov"],
-      include: ["src/**/*.ts"],
+      // Cover both the api-server source and the shared workspace libs that
+      // it consumes (lib/db drives encryption, schema, blind-index helpers).
+      // CI rejects merges that drop below the per-glob thresholds below.
+      include: ["src/**/*.ts", "../../lib/db/src/**/*.ts"],
       exclude: [
         "src/index.ts",
         "src/types/**",
         "src/lib/sentry.ts",
         "src/lib/logger.ts",
+        "../../lib/db/src/migrate.ts",
+        "../../lib/db/src/seed.ts",
+        "../../lib/db/src/schema/**",
       ],
       thresholds: {
+        // Global floor across api-server src + lib/db src.
         lines: 70,
         functions: 70,
         branches: 60,
         statements: 70,
+        // Per-glob floors so a regression in lib/db cannot be masked by
+        // high coverage in src/. Both globs MUST hit the gate.
+        "src/**/*.ts": {
+          lines: 70,
+          functions: 70,
+          branches: 60,
+          statements: 70,
+        },
+        "../../lib/db/src/**/*.ts": {
+          lines: 70,
+          functions: 70,
+          branches: 60,
+          statements: 70,
+        },
       },
     },
   },

@@ -63,4 +63,54 @@ describe("wallet routes", () => {
     const res = await request(app).get("/api/wallet/events?limit=999");
     expect(res.status).toBe(400);
   });
+
+  it("DELETE /api/wallet/payout-method 404 when nothing connected", async () => {
+    const res = await request(app).delete("/api/wallet/payout-method");
+    expect(res.status).toBe(404);
+  });
+
+  it("POST /api/wallet/payout-method rejects empty body with 400", async () => {
+    const res = await request(app)
+      .post("/api/wallet/payout-method")
+      .send({});
+    expect(res.status).toBe(400);
+  });
+
+  it("POST /api/wallet/payouts rejects non-numeric amount with 400", async () => {
+    await request(app)
+      .post("/api/wallet/payout-method")
+      .send({ type: "stripe", label: "Stripe" });
+    const res = await request(app)
+      .post("/api/wallet/payouts")
+      .send({ amountCents: "lots" });
+    expect(res.status).toBe(400);
+  });
+
+  it("POST /api/wallet/payouts succeeds once an attention charge funds the balance", async () => {
+    await request(app)
+      .post("/api/wallet/payout-method")
+      .send({ type: "stripe", label: "Stripe Connect" });
+
+    // Generate $5 in earnings via an attention charge.
+    const rule = await request(app)
+      .post("/api/attention/rules")
+      .send({ name: "Sponsored", context: "Inbox", action: "charge", priceCents: 500, active: true });
+    const charge = await request(app)
+      .post(`/api/attention/rules/${rule.body.id}/charges`)
+      .send({ advertiserName: "Acme" });
+    expect(charge.status).toBe(201);
+
+    const wallet = await request(app).get("/api/wallet");
+    expect(wallet.body.lifetimeEarnedCents).toBeGreaterThanOrEqual(500);
+
+    const payout = await request(app)
+      .post("/api/wallet/payouts")
+      .send({ amountCents: 500 });
+    expect(payout.status).toBe(201);
+    expect(payout.body.status).toBe("pending");
+    expect(payout.body.amountCents).toBe(500);
+
+    const payouts = await request(app).get("/api/wallet/payouts");
+    expect(payouts.body).toHaveLength(1);
+  });
 });
