@@ -62,7 +62,10 @@ async function buildAll() {
       "@swc/*",
       "@aws-sdk/*",
       "@azure/*",
-      "@opentelemetry/*",
+      // NOTE: @opentelemetry/* is intentionally NOT externalized. Sentry's
+      // Node SDK (v8+) is built on OpenTelemetry; bundling those modules
+      // avoids ERR_MODULE_NOT_FOUND at runtime when the strict pnpm linker
+      // hides them from the artifact's local node_modules. They're pure JS.
       "@google-cloud/*",
       "@google/*",
       "googleapis",

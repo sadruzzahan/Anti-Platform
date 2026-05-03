@@ -32,8 +32,14 @@ const connectors = new ReplitConnectors();
 async function proxyJson<T = unknown>(
   connectorName: string,
   path: string,
+  reqId?: string,
 ): Promise<T> {
-  const res = await connectors.proxy(connectorName, path, { method: "GET" });
+  const headers: Record<string, string> = {};
+  if (reqId) headers["x-request-id"] = reqId;
+  const res = await connectors.proxy(connectorName, path, {
+    method: "GET",
+    headers,
+  });
   if (!res.ok) {
     const text = await res.text().catch(() => "");
     throw new Error(

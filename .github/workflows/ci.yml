@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  audit-and-build:
+    name: Audit & build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm run typecheck
+
+      # `pnpm audit --prod` fails the build on any moderate+ vulnerability.
+      # Escalation: if a CVE has no fix yet, downgrade to --audit-level=high
+      # in this job ONLY after filing a tracking issue and adding the CVE
+      # number to docs/security/advisories.md with an owner + ETA.
+      - name: Dependency audit
+        run: pnpm audit --prod --audit-level=moderate

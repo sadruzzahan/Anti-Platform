@@ -2,10 +2,11 @@ import { Router, type IRouter } from "express";
 import { JoinWaitlistBody, JoinWaitlistResponse } from "@workspace/api-zod";
 import { db, waitlistTable } from "@workspace/db";
 import { sql } from "drizzle-orm";
+import { waitlistRateLimit } from "../lib/rate-limits-config";
 
 const router: IRouter = Router();
 
-router.post("/waitlist", async (req, res) => {
+router.post("/waitlist", waitlistRateLimit, async (req, res) => {
   const parsed = JoinWaitlistBody.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: "Please enter a valid email address." });

@@ -5,3 +5,4 @@ export * from "./attention";
 export * from "./marketplace";
 export * from "./agent";
 export * from "./wallet";
+export * from "./rate_limits";
